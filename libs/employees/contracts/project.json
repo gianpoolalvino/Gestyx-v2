@@ -1,0 +1,19 @@
+{
+  "name": "contracts-employees",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/employees/contracts/src",
+  "projectType": "library",
+  "tags": [
+    "scope:employees",
+    "platform:shared",
+    "type:contracts"
+  ],
+  "// targets": "to see all targets run: nx show project contracts-employees --web",
+  "targets": {
+    "test": {
+      "options": {
+        "passWithNoTests": true
+      }
+    }
+  }
+}

@@ -18,17 +18,17 @@
     "skipDefaultLibCheck": true,
     "strict": false,
     "paths": {
-      "@gestyx/shared-contracts": [
-        "./libs/shared/contracts/src/index.ts"
-      ],
       "@gestyx/shared-ui": [
         "./libs/shared/ui/src/index.ts"
       ],
-      "@gestyx/employees-api": [
+      "@gestyx/api-employees": [
         "./libs/employees/api/src/index.ts"
       ],
-      "@gestyx/employees-web": [
+      "@gestyx/web-employees": [
         "./libs/employees/web/src/index.ts"
+      ],
+      "@gestyx/contracts-employees": [
+        "./libs/employees/contracts/src/index.ts"
       ]
     }
   },

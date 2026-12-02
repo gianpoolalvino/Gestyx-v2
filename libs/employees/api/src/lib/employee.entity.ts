@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
-import { Employee } from '@gestyx/shared-contracts';
+import { Employee } from '@gestyx/contracts-employees';
 
 @Entity('employees')
 export class EmployeeEntity{
