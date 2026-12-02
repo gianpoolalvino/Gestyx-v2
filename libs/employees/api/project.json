@@ -1,11 +1,13 @@
 {
   "name": "api-employees",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/api/employees/src",
+  "sourceRoot": "libs/employees/api/src",
   "projectType": "library",
   "tags": [
-    "scope:api",
+    "scope:employees",
+    "platform:api",
     "type:feature"
   ],
+  "// targets": "to see all targets run: nx show project api-employees --web",
   "targets": {}
 }

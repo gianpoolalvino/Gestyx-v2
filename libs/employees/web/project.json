@@ -1,11 +1,12 @@
 {
   "name": "web-employees",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "libs/web/employees/src",
+  "sourceRoot": "libs/employees/web/src",
   "prefix": "lib",
   "projectType": "library",
   "tags": [
-    "scope:web",
+    "scope:employees",
+    "platform:web",
     "type:feature"
   ],
   "// targets": "to see all targets run: nx show project web-employees --web",

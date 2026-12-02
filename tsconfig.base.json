@@ -21,14 +21,14 @@
       "@gestyx/shared-contracts": [
         "./libs/shared/contracts/src/index.ts"
       ],
-      "@gestyx/api-employees": [
-        "./libs/api/employees/src/index.ts"
-      ],
-      "@gestyx/web-employees": [
-        "./libs/web/employees/src/index.ts"
-      ],
       "@gestyx/shared-ui": [
         "./libs/shared/ui/src/index.ts"
+      ],
+      "@gestyx/employees-api": [
+        "./libs/employees/api/src/index.ts"
+      ],
+      "@gestyx/employees-web": [
+        "./libs/employees/web/src/index.ts"
       ]
     }
   },

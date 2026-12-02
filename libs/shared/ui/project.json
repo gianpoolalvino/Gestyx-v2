@@ -5,7 +5,8 @@
   "prefix": "gx",
   "projectType": "library",
   "tags": [
-    "scope:web",
+    "scope:shared", 
+    "platform:web", 
     "type:ui"
   ],
   "// targets": "to see all targets run: nx show project shared-ui --web",

@@ -5,6 +5,6 @@ export const appRoutes: Route[] = [
   { path: '', pathMatch: 'full', component: Home },
   {
     path: 'empleados',
-    loadComponent: () => import('@gestyx/web-employees').then((m) => m.WebEmployees),
+    loadComponent: () => import('@gestyx/employees-web').then((m) => m.WebEmployees),
   },
 ];
