@@ -74,7 +74,25 @@ Cómo se lee (solo lectura, `libs/inventory/api`):
   (`libs/inventory/contracts`): `dms_id` pasa a `dmsId` y las fechas a texto ISO.
 - `GET /api/warehouses` lista las bodegas ordenadas por nombre.
 - `GET /api/warehouses/:id` devuelve una (`400` si el id no es un UUID, `404` si no existe).
-- No hay `POST`/`PUT`/`DELETE`: las bodegas solo entran por la sincronización (pendiente).
+- No hay `PUT`/`DELETE`, y no se crean bodegas a mano: solo entran por la sincronización.
+
+Cómo se sincroniza (`libs/inventory/api`):
+- **Puerto** `WarehouseSource` (`warehouse-source.ts`): dice "dame las bodegas" con `fetchWarehouses()` y devuelve
+  `DmsWarehouse` (`dmsId`, `name`), ya con los nombres de Gestyx. El dominio no conoce SQL Server.
+  `WarehouseSource` es a la vez la interfaz y el token de inyección de Nest.
+- **Adaptador** `FakeWarehouseSource`: devuelve 3 bodegas inventadas. Es el único que existe hoy. Se elige en
+  `api-inventory.module.ts` con `{ provide: WarehouseSource, useClass: FakeWarehouseSource }`: **es el único
+  sitio donde se decide qué adaptador se usa**. El adaptador real (SQL Server) sustituirá a este.
+- **Caso de uso** `WarehouseSyncService.sync()`: pide las bodegas al puerto y hace *upsert* por `dms_id`.
+  Si existe, actualiza `name` y `synced_at`; si no, la crea con `is_active = true`. **Nunca modifica
+  `is_active`** de una bodega existente (lo maneja Gestyx). Devuelve `WarehouseSyncResult`
+  (`total`, `created`, `updated`).
+- `POST /api/warehouses/sync` dispara la sincronización. Es repetible: sincronizar dos veces no duplica filas.
+  **Hoy no está protegido** y es seguro solo porque usa el adaptador falso. Antes de conectar el DMS real
+  debe exigir autenticación.
+- La **conexión** al DMS será única y compartida (una lib `libs/dms`, que se creará al conectar el DMS real).
+  Cada dominio tendrá su propio adaptador con su SQL, que usará esa conexión. Así la conexión no se repite y
+  `dms` no depende de los dominios.
 
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
@@ -120,7 +138,10 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | Todas las fechas son `timestamptz` | Instante exacto en UTC, sin ambigüedad entre países |
 | 2026-12-03 | Entidad base compartida `GestyxBaseEntity` | `id`, `created_at` y `updated_at` en un solo sitio |
 | 2026-12-03 | Las entidades se listan en `entities.ts` para la CLI | Un solo lugar a editar al añadir tablas |
-| 2026-12-03 | El servicio de bodegas es de solo lectura (sin `create`) | Gestyx no crea bodegas; entrarán por el upsert de la sincronización |
+| 2026-12-03 | El servicio de bodegas es de solo lectura (sin `create`) | Gestyx no crea bodegas; entran por el upsert de la sincronización |
+| 2026-12-03 | Puerto `WarehouseSource` con adaptador falso primero | Desarrollar y probar sin tocar el DMS real hasta que haya autenticación |
+| 2026-12-03 | Una sola conexión compartida al DMS (`libs/dms`), un adaptador por dominio | No repetir la conexión y evitar que `dms` dependa de todos los dominios |
+| 2026-12-03 | La sincronización no modifica `is_active` de bodegas existentes | `is_active` lo decide Gestyx; el DMS no aporta ese dato |
 
 ## Pendiente / no sabemos aún
 - Encontrar la **tabla de ubicaciones** en el DMS y sus columnas.
@@ -134,5 +155,7 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 - 2026-12-02: primer borrador. Decididos `dms_id`, los despliegues por país, la sincronización y las reglas
   de `warehouses`. Creado el dominio `inventory`.
 - 2026-12-03: tabla `warehouses` creada con la primera migración. Endpoints de lectura `GET /api/warehouses` y
-  `GET /api/warehouses/:id`. Pendiente: sincronización desde el DMS (puerto `WarehouseSource`, adaptador falso,
-  upsert por `dms_id`), pantalla web y conexión real al DMS (solo cuando exista autenticación).
+  `GET /api/warehouses/:id`.
+- 2026-12-03: sincronización con adaptador falso (`WarehouseSource`, `WarehouseSyncService`, upsert por `dms_id`,
+  `POST /api/warehouses/sync`). Pendiente: pantalla web con el botón "Sincronizar ahora", proteger el `POST`,
+  adaptador real de SQL Server y `libs/dms` (solo cuando exista autenticación).

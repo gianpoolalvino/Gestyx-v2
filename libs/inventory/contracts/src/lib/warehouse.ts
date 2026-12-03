@@ -6,3 +6,9 @@ export interface Warehouse {
     isActive: boolean;
     syncedAt: string | null;
 }
+
+export interface WarehouseSyncResult{
+    total: number;
+    created: number;
+    updated: number;
+}
