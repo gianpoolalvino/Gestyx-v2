@@ -80,21 +80,31 @@ Cómo se sincroniza (`libs/inventory/api`):
 - **Puerto** `WarehouseSource` (`warehouse-source.ts`): dice "dame las bodegas" con `fetchWarehouses()` y devuelve
   `DmsWarehouse` (`dmsId`, `name`), ya con los nombres de Gestyx. El dominio no conoce SQL Server.
   `WarehouseSource` es a la vez la interfaz y el token de inyección de Nest.
-- **Adaptador** `FakeWarehouseSource`: devuelve 3 bodegas inventadas. Es el único que existe hoy. Se elige en
-  `api-inventory.module.ts` con `{ provide: WarehouseSource, useClass: FakeWarehouseSource }`: **es el único
-  sitio donde se decide qué adaptador se usa**. El adaptador real (SQL Server) sustituirá a este.
+- **Adaptadores** (hay dos, y se elige uno con la variable `DMS_PROVIDER`):
+  - `SqlServerWarehouseSource` (`DMS_PROVIDER=sqlserver`): lee del DMS con `DmsClient` la consulta
+    `SELECT bodega, descripcion FROM bodegas WHERE es_bod_vehiculos = 1`. Es la **capa anticorrupción**: los
+    nombres del DMS (`bodega`, `descripcion`) solo aparecen en esta clase. Convierte `bodega` a texto (`dmsId`) y
+    aplica `trim()` a `descripcion`.
+  - `FakeWarehouseSource` (`DMS_PROVIDER=fake`, o variable ausente): devuelve 3 bodegas inventadas, para
+    desarrollar y probar sin tocar el DMS. **Es el valor por defecto**: si falta la variable no se consulta el DMS.
+  - La elección se hace en `api-inventory.module.ts`, en el único sitio donde se decide qué adaptador se usa.
+    Para otro país o ERP se añade otro adaptador y otro valor de `DMS_PROVIDER`.
 - **Caso de uso** `WarehouseSyncService.sync()`: pide las bodegas al puerto y hace *upsert* por `dms_id`.
   Si existe, actualiza `name` y `synced_at`; si no, la crea con `is_active = true`. **Nunca modifica
   `is_active`** de una bodega existente (lo maneja Gestyx). Devuelve `WarehouseSyncResult`
   (`total`, `created`, `updated`).
 - `POST /api/warehouses/sync` dispara la sincronización. Es repetible: sincronizar dos veces no duplica filas.
-  **Hoy no está protegido** y es seguro solo porque usa el adaptador falso. Antes de conectar el DMS real
-  debe exigir autenticación.
+  **Hoy no está protegido.** Con `DMS_PROVIDER=sqlserver` dispara consultas contra el DMS, así que la API no
+  debe estar accesible desde internet hasta que exista autenticación. La sincronización programada se ejecutará
+  como comando y no a través de este endpoint, que quedará solo para el botón de la pantalla, ya protegido.
 - La **conexión** al DMS es única y compartida: `DmsClient` en `libs/shared/dms` (`@gestyx/api-dms`).
   Cada dominio tendrá su propio adaptador con su SQL, que usa esa conexión. Así la conexión no se repite y
   `dms` no depende de los dominios. Detalles y variables de entorno en [entorno.md](entorno.md).
 - Verificado en el DMS de pruebas (2026-12-03): la tabla `bodegas` tiene las columnas `bodega`, `descripcion` y
-  `es_bod_vehiculos`, con 22 bodegas de vehículos. Falta el adaptador real (`SqlServerWarehouseSource`).
+  `es_bod_vehiculos`, con 22 bodegas de vehículos. La sincronización real ya funciona con el DMS de pruebas:
+  `POST /api/warehouses/sync` devuelve `{ total: 22, created: 22, updated: 0 }` la primera vez y
+  `{ total: 22, created: 0, updated: 22 }` las siguientes.
+- Las bodegas que desaparezcan del DMS **no se desactivan** todavía (el upsert no borra ni desactiva).
 
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
@@ -145,6 +155,7 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | Una sola conexión compartida al DMS (`libs/dms`), un adaptador por dominio | No repetir la conexión y evitar que `dms` dependa de todos los dominios |
 | 2026-12-03 | La sincronización no modifica `is_active` de bodegas existentes | `is_active` lo decide Gestyx; el DMS no aporta ese dato |
 | 2026-12-03 | Conectar al DMS de pruebas ya, sin esperar la autenticación; la API no se expone a internet | Sustituir poco a poco el sistema de sincronización anterior (PHP/JS con cron); ver [entorno.md](entorno.md) |
+| 2026-12-03 | El adaptador del DMS se elige con `DMS_PROVIDER` y el falso es el valor por defecto | Si falta la variable no se toca el DMS; otro país o ERP solo añade otro adaptador |
 | 2026-12-03 | La comunicación con el DMS es bidireccional; primero solo lectura | Escribir en el DMS es de mayor riesgo y se diseña aparte, con otro usuario y permisos mínimos |
 
 ## Pendiente / no sabemos aún

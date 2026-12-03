@@ -28,6 +28,7 @@ docker compose -f docker-compose.dev.yml logs --tail 30 api
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Base de datos de Gestyx (PostgreSQL) |
 | `DMS_HOST`, `DMS_PORT`, `DMS_DATABASE`, `DMS_USER`, `DMS_PASSWORD` | Conexión al DMS (SQL Server) |
+| `DMS_PROVIDER` | Qué adaptador de DMS se usa: `sqlserver` (el real) o `fake` (datos inventados). Si falta, se usa `fake` |
 | `DMS_TRUST_SERVER_CERTIFICATE` | `true` acepta el certificado autofirmado del SQL Server. **Solo desarrollo**; en producción `false` con un certificado válido |
 
 ## Conexión al DMS
