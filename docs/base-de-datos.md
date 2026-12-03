@@ -93,7 +93,10 @@ Cómo se sincroniza (`libs/inventory/api`):
   Si existe, actualiza `name` y `synced_at`; si no, la crea con `is_active = true`. **Nunca modifica
   `is_active`** de una bodega existente (lo maneja Gestyx). Devuelve `WarehouseSyncResult`
   (`total`, `created`, `updated`).
-- `POST /api/warehouses/sync` dispara la sincronización. Es repetible: sincronizar dos veces no duplica filas.
+- `POST /api/warehouses/sync` dispara la sincronización (`triggered_by = manual`). Es repetible: sincronizar dos
+  veces no duplica filas. Si falla por el DMS responde **502** con `{ message, kind }` (`login`, `connection` o
+  `timeout`); **no devuelve el mensaje original**, que puede incluir nombres de servidor o usuario (ese queda en
+  el log y en `sync_runs.error_message`). Un error de otro tipo responde 500.
   **Hoy no está protegido.** Con `DMS_PROVIDER=sqlserver` dispara consultas contra el DMS, así que la API no
   debe estar accesible desde internet hasta que exista autenticación. La sincronización programada se ejecutará
   como comando y no a través de este endpoint, que quedará solo para el botón de la pantalla, ya protegido.
@@ -128,8 +131,21 @@ Reglas:
 - Índice por (`resource`, `started_at`): es la consulta habitual ("últimas ejecuciones de `warehouses`").
 - `error_message` guarda lo que responde SQL Server. **No incluye contraseñas**, pero sí puede incluir nombres de
   servidor o usuario: esta tabla no se muestra a cualquier usuario.
-- Migración: `AddSyncRuns`. Estado de la tabla: la entidad existe; **todavía no se escribe en ella** (la
-  sincronización aún no registra sus ejecuciones).
+- Migración: `AddSyncRuns`. La sincronización de bodegas **ya escribe en ella**: abre una fila `running` al
+  empezar y la cierra con `success` (y los contadores) o `failed` (y la causa). Lo hace `SyncRunService`
+  (`libs/shared/dms`).
+- Causas de error (`error_kind`), que salen del código de error de `mssql` (`classifyDmsError`, una tabla de
+  equivalencias que se amplía con una línea):
+
+| `error_kind` | Códigos de `mssql` | Suele significar |
+|---|---|---|
+| `login` | `ELOGIN` | Contraseña cambiada, usuario inexistente o sin permiso sobre la base |
+| `connection` | `ESOCKET`, `EINSTLOOKUP`, `ECONNCLOSED`, `ENOTOPEN` | Servidor caído, puerto cambiado, red o nombre del servidor |
+| `timeout` | `ETIMEOUT` | El DMS no respondió a tiempo (10 s al conectar, 30 s por consulta) |
+| `unknown` | cualquier otro | Revisar `error_message` |
+
+- Cada ejecución también deja una línea en la consola de la API (`[SyncRunService] ... terminada` o `... falló
+  [login]`), con el mensaje completo.
 
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
@@ -182,6 +198,7 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | Conectar al DMS de pruebas ya, sin esperar la autenticación; la API no se expone a internet | Sustituir poco a poco el sistema de sincronización anterior (PHP/JS con cron); ver [entorno.md](entorno.md) |
 | 2026-12-03 | El adaptador del DMS se elige con `DMS_PROVIDER` y el falso es el valor por defecto | Si falta la variable no se toca el DMS; otro país o ERP solo añade otro adaptador |
 | 2026-12-03 | Una tabla genérica `sync_runs` (con `resource`) en `libs/shared/dms` | Un solo cuaderno para todas las sincronizaciones, sin una tabla de registro por dominio |
+| 2026-12-03 | Errores del DMS clasificados (`login`, `connection`, `timeout`, `unknown`) y el cliente solo recibe la causa | Distinguir "contraseña cambiada" de "servidor caído" sin filtrar nombres de servidor o usuario |
 | 2026-12-03 | La comunicación con el DMS es bidireccional; primero solo lectura | Escribir en el DMS es de mayor riesgo y se diseña aparte, con otro usuario y permisos mínimos |
 
 ## Pendiente / no sabemos aún
