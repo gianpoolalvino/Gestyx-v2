@@ -1,0 +1,17 @@
+// Diagrama de la base de datos de Gestyx.
+// Se pega en https://dbdiagram.io para verlo dibujado.
+// Mantener sincronizado con docs/base-de-datos.md
+
+Table warehouses {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  dms_id varchar [unique, not null, note: 'Código en el DMS (columna bodega). Texto aunque en el DMS sea número']
+  name varchar [not null, note: 'Columna descripcion del DMS']
+  is_active boolean [not null, default: true, note: 'El DMS no aporta este dato']
+  synced_at timestamptz [note: 'Última sincronización con el DMS']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Bodegas de vehículos sincronizadas desde el DMS. Solo lectura en Gestyx.'
+}
+
+// locations (ubicaciones): pendiente de diseñar, falta encontrar su tabla en el DMS.

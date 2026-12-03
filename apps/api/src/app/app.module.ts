@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { EmployeesModule } from '@gestyx/api-employees';
+import { ApiInventoryModule } from '@gestyx/api-inventory';
 
 
 @Module({
@@ -19,10 +20,11 @@ import { EmployeesModule } from '@gestyx/api-employees';
         password: config.get('DB_PASSWORD'),
         database: config.get('DB_NAME'),
         autoLoadEntities: true,
-        synchronize: true, // solo en desarrollo
+        synchronize: false, 
       }),
     }),
     EmployeesModule,
+    ApiInventoryModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -2,7 +2,11 @@
   "name": "@gestyx/source",
   "version": "0.0.0",
   "license": "MIT",
-  "scripts": {},
+  "scripts": {
+    "migration:generate": "TS_NODE_PROJECT=apps/api/tsconfig.app.json TS_NODE_BASEURL=$PWD ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:generate -d apps/api/src/database/data-source.ts",
+    "migration:run": "TS_NODE_PROJECT=apps/api/tsconfig.app.json TS_NODE_BASEURL=$PWD ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:run -d apps/api/src/database/data-source.ts",
+    "migration:revert": "TS_NODE_PROJECT=apps/api/tsconfig.app.json TS_NODE_BASEURL=$PWD ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:revert -d apps/api/src/database/data-source.ts"
+  },
   "private": true,
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "~2.7.3",

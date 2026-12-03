@@ -32,6 +32,7 @@ export default [
                         { sourceTag: "platform:api",    onlyDependOnLibsWithTags: ["platform:api", "platform:shared"] },
                         { sourceTag: "platform:shared", onlyDependOnLibsWithTags: ["platform:shared"] },
                         { sourceTag: "scope:employees", onlyDependOnLibsWithTags: ["scope:employees", "scope:shared"] },
+                        { sourceTag: "scope:inventory", onlyDependOnLibsWithTags: ["scope:inventory", "scope:shared"] },
                         { sourceTag: "scope:shared",    onlyDependOnLibsWithTags: ["scope:shared"] },
                         // Reglas por tipo (rol de la librería)
                         { sourceTag: "type:app",       onlyDependOnLibsWithTags: ["type:feature", "type:ui", "type:util", "type:contracts"] },

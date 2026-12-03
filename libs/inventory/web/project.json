@@ -1,0 +1,14 @@
+{
+  "name": "web-inventory",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/inventory/web/src",
+  "prefix": "gx",
+  "projectType": "library",
+  "tags": [
+    "scope:inventory",
+    "platform:web",
+    "type:feature"
+  ],
+  "// targets": "to see all targets run: nx show project web-inventory --web",
+  "targets": {}
+}

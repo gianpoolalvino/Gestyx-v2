@@ -29,6 +29,18 @@
       ],
       "@gestyx/contracts-employees": [
         "./libs/employees/contracts/src/index.ts"
+      ],
+      "@gestyx/contracts-inventory": [
+        "./libs/inventory/contracts/src/index.ts"
+      ],
+      "@gestyx/api-inventory": [
+        "./libs/inventory/api/src/index.ts"
+      ],
+      "@gestyx/web-inventory": [
+        "./libs/inventory/web/src/index.ts"
+      ],
+      "@gestyx/api-shared": [
+        "./libs/shared/api/src/index.ts"
       ]
     }
   },
