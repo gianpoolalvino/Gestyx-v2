@@ -47,9 +47,33 @@ docker compose -f docker-compose.dev.yml logs --tail 30 api
 - La API **no debe quedar expuesta a internet** mientras no exista autenticación: con el DMS conectado, el
   `GET /api/warehouses` mostraría datos reales y el `POST /api/warehouses/sync` dispararía consultas contra él.
 
+## Sincronización programada (cron)
+La sincronización periódica **no pasa por la API web**: es un comando que arranca Nest sin servidor HTTP,
+sincroniza una vez y termina (`apps/api/src/jobs/sync-warehouses.ts`).
+
+```bash
+docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses
+```
+
+- **Código de salida:** `0` = bien, `1` = falló. El cron (o Cloud Scheduler) lo usa para saber si hubo un problema.
+- Cada ejecución queda en `sync_runs` con `triggered_by = scheduled` y en el log de la consola
+  (`[SyncRunService]` y `[SyncJob]`).
+- **Programarlo** (la frecuencia está por decidir; entre 15 min y 1 h según lo hablado). Con el `cron` de un
+  servidor Linux, por ejemplo cada 15 minutos:
+  `*/15 * * * * cd /ruta/del/proyecto && docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses`
+  En Cloud Run, la opción es un Cloud Run Job disparado por Cloud Scheduler con este mismo comando.
+- Para probar el fallo sin tocar el `.env`, cambiar la variable solo para ese proceso:
+  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:warehouses`
+  (debe salir con código `1` y dejar una fila `failed` con `error_kind = login`).
+- **Limitaciones conocidas:**
+  - Corre con `ts-node`, igual que las migraciones. Para producción habrá que decidir cómo empaquetarlo
+    (compilar este archivo como segunda entrada o como una app aparte) cuando se defina el despliegue.
+  - No impide que dos ejecuciones se solapen (por ejemplo, el cron y el botón a la vez). Con una sincronización
+    de 0,2 s no es un problema hoy; se resolvería rechazando la ejecución si ya hay una fila `running` reciente.
+
 ## Pendiente
 - Usuario de solo lectura para el DMS.
-- Ejecutar la sincronización programada como **comando** (no a través del `POST`), con registro de cada ejecución
-  y alertas por fallos seguidos.
+- **Alertas por fallos seguidos** (contar las últimas ejecuciones `failed` de un recurso y avisar al llegar a un
+  umbral, por correo o Slack).
 - Cómo llega Cloud Run al servidor propio del DMS (VPN u otro camino de red).
 - Mover los secretos a Secret Manager al desplegar.
