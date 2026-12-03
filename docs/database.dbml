@@ -14,4 +14,26 @@ Table warehouses {
   Note: 'Bodegas de vehículos sincronizadas desde el DMS. Solo lectura en Gestyx.'
 }
 
+Table sync_runs {
+  id uuid [pk]
+  resource varchar [not null, note: 'Qué se sincronizó: warehouses, ...']
+  triggered_by varchar [not null, note: 'manual (botón) o scheduled (cron)']
+  status varchar [not null, note: 'running, success o failed']
+  started_at timestamptz [not null]
+  finished_at timestamptz [note: 'Nulo si sigue en curso']
+  total int [note: 'Filas leídas del DMS']
+  created int [note: 'Filas creadas en Gestyx']
+  updated int [note: 'Filas actualizadas en Gestyx']
+  error_kind varchar [note: 'connection, login, timeout o unknown']
+  error_message text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (resource, started_at)
+  }
+
+  Note: 'Una fila por ejecución de sincronización con el DMS. Sin relación con otras tablas.'
+}
+
 // locations (ubicaciones): pendiente de diseñar, falta encontrar su tabla en el DMS.

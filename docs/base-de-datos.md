@@ -106,6 +106,31 @@ Cómo se sincroniza (`libs/inventory/api`):
   `{ total: 22, created: 0, updated: 22 }` las siguientes.
 - Las bodegas que desaparezcan del DMS **no se desactivan** todavía (el upsert no borra ni desactiva).
 
+### sync_runs (ejecuciones de sincronización)
+Cuaderno de la sincronización: **una fila por cada ejecución**, de cualquier tabla sincronizada con el DMS. Sirve
+para saber cuándo funcionó la última vez y para contar fallos seguidos (alertas). Vive en `libs/shared/dms`
+(`SyncRunEntity`).
+
+| Columna | Tipo | Significado | Quién manda | Estado |
+|---|---|---|---|---|
+| `id` | uuid | Clave propia de Gestyx | Gestyx | confirmado |
+| `resource` | varchar | Qué se sincronizó (`warehouses`, ...) | Gestyx | confirmado |
+| `triggered_by` | varchar | `manual` (botón) o `scheduled` (cron) | Gestyx | confirmado |
+| `status` | varchar | `running`, `success` o `failed` | Gestyx | confirmado |
+| `started_at` | timestamptz | Cuándo empezó | Gestyx | confirmado |
+| `finished_at` | timestamptz, nulo | Cuándo terminó; nulo si sigue en curso | Gestyx | confirmado |
+| `total`, `created`, `updated` | int, nulos | Filas leídas, creadas y actualizadas. Nulos si falló antes de terminar | Gestyx | confirmado |
+| `error_kind` | varchar, nulo | `connection`, `login`, `timeout` o `unknown` | Gestyx | confirmado |
+| `error_message` | text, nulo | Mensaje del error | Gestyx | confirmado |
+| `created_at`, `updated_at` | timestamptz | Los de siempre | Gestyx | confirmado |
+
+Reglas:
+- Índice por (`resource`, `started_at`): es la consulta habitual ("últimas ejecuciones de `warehouses`").
+- `error_message` guarda lo que responde SQL Server. **No incluye contraseñas**, pero sí puede incluir nombres de
+  servidor o usuario: esta tabla no se muestra a cualquier usuario.
+- Migración: `AddSyncRuns`. Estado de la tabla: la entidad existe; **todavía no se escribe en ella** (la
+  sincronización aún no registra sus ejecuciones).
+
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
 **Todavía sin diseñar**: falta encontrar su tabla en el DMS.
@@ -156,6 +181,7 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | La sincronización no modifica `is_active` de bodegas existentes | `is_active` lo decide Gestyx; el DMS no aporta ese dato |
 | 2026-12-03 | Conectar al DMS de pruebas ya, sin esperar la autenticación; la API no se expone a internet | Sustituir poco a poco el sistema de sincronización anterior (PHP/JS con cron); ver [entorno.md](entorno.md) |
 | 2026-12-03 | El adaptador del DMS se elige con `DMS_PROVIDER` y el falso es el valor por defecto | Si falta la variable no se toca el DMS; otro país o ERP solo añade otro adaptador |
+| 2026-12-03 | Una tabla genérica `sync_runs` (con `resource`) en `libs/shared/dms` | Un solo cuaderno para todas las sincronizaciones, sin una tabla de registro por dominio |
 | 2026-12-03 | La comunicación con el DMS es bidireccional; primero solo lectura | Escribir en el DMS es de mayor riesgo y se diseña aparte, con otro usuario y permisos mínimos |
 
 ## Pendiente / no sabemos aún
