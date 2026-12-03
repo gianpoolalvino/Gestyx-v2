@@ -58,8 +58,14 @@ docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses
 - **Código de salida:** `0` = bien, `1` = falló. El cron (o Cloud Scheduler) lo usa para saber si hubo un problema.
 - Cada ejecución queda en `sync_runs` con `triggered_by = scheduled` y en el log de la consola
   (`[SyncRunService]` y `[SyncJob]`).
-- **Programarlo** (la frecuencia está por decidir; entre 15 min y 1 h según lo hablado). Con el `cron` de un
-  servidor Linux, por ejemplo cada 15 minutos:
+- **Decisión (2026-12-03): en producción se programará con Cloud Scheduler + un Cloud Run Job** que ejecute este
+  mismo comando; el DMS es alcanzable desde donde corra Gestyx. No se usa un cron dentro de la API (Cloud Run la
+  apaga sin tráfico y con varias instancias se duplicaría). Para que el job funcione hay que compilar este
+  archivo como segunda entrada del build (`node dist/apps/api/sync-warehouses.js`) en lugar de usar `ts-node`,
+  y guardar las credenciales en Secret Manager. Un job que termina con código `1` se puede alertar desde
+  Cloud Monitoring.
+- **Programarlo** (la frecuencia está por decidir; entre 15 min y 1 h según lo hablado). En desarrollo, o como
+  puente mientras no existe el despliegue, con el `cron` de un servidor Linux, por ejemplo cada 15 minutos:
   `*/15 * * * * cd /ruta/del/proyecto && docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses`
   En Cloud Run, la opción es un Cloud Run Job disparado por Cloud Scheduler con este mismo comando.
 - Para probar el fallo sin tocar el `.env`, cambiar la variable solo para ese proceso:
