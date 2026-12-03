@@ -90,9 +90,11 @@ Cómo se sincroniza (`libs/inventory/api`):
 - `POST /api/warehouses/sync` dispara la sincronización. Es repetible: sincronizar dos veces no duplica filas.
   **Hoy no está protegido** y es seguro solo porque usa el adaptador falso. Antes de conectar el DMS real
   debe exigir autenticación.
-- La **conexión** al DMS será única y compartida (una lib `libs/dms`, que se creará al conectar el DMS real).
-  Cada dominio tendrá su propio adaptador con su SQL, que usará esa conexión. Así la conexión no se repite y
-  `dms` no depende de los dominios.
+- La **conexión** al DMS es única y compartida: `DmsClient` en `libs/shared/dms` (`@gestyx/api-dms`).
+  Cada dominio tendrá su propio adaptador con su SQL, que usa esa conexión. Así la conexión no se repite y
+  `dms` no depende de los dominios. Detalles y variables de entorno en [entorno.md](entorno.md).
+- Verificado en el DMS de pruebas (2026-12-03): la tabla `bodegas` tiene las columnas `bodega`, `descripcion` y
+  `es_bod_vehiculos`, con 22 bodegas de vehículos. Falta el adaptador real (`SqlServerWarehouseSource`).
 
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
@@ -142,6 +144,8 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | Puerto `WarehouseSource` con adaptador falso primero | Desarrollar y probar sin tocar el DMS real hasta que haya autenticación |
 | 2026-12-03 | Una sola conexión compartida al DMS (`libs/dms`), un adaptador por dominio | No repetir la conexión y evitar que `dms` dependa de todos los dominios |
 | 2026-12-03 | La sincronización no modifica `is_active` de bodegas existentes | `is_active` lo decide Gestyx; el DMS no aporta ese dato |
+| 2026-12-03 | Conectar al DMS de pruebas ya, sin esperar la autenticación; la API no se expone a internet | Sustituir poco a poco el sistema de sincronización anterior (PHP/JS con cron); ver [entorno.md](entorno.md) |
+| 2026-12-03 | La comunicación con el DMS es bidireccional; primero solo lectura | Escribir en el DMS es de mayor riesgo y se diseña aparte, con otro usuario y permisos mínimos |
 
 ## Pendiente / no sabemos aún
 - Encontrar la **tabla de ubicaciones** en el DMS y sus columnas.

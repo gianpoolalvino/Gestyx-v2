@@ -41,6 +41,9 @@
       ],
       "@gestyx/api-shared": [
         "./libs/shared/api/src/index.ts"
+      ],
+      "@gestyx/api-dms": [
+        "./libs/shared/dms/src/index.ts"
       ]
     }
   },

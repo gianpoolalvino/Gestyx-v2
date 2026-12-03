@@ -1,0 +1,19 @@
+{
+  "name": "api-dms",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/dms/src",
+  "projectType": "library",
+  "tags": [
+    "scope:shared",
+    "platform:api",
+    "type:util"
+  ],
+  "// targets": "to see all targets run: nx show project api-dms --web",
+  "targets": {
+    "test": {
+      "options": {
+        "passWithNoTests": true
+      }
+    }
+  }
+}
