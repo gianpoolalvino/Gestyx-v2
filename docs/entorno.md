@@ -77,9 +77,35 @@ docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses
   - No impide que dos ejecuciones se solapen (por ejemplo, el cron y el botón a la vez). Con una sincronización
     de 0,2 s no es un problema hoy; se resolvería rechazando la ejecución si ya hay una fila `running` reciente.
 
+## Alertas por fallos seguidos
+Al terminar una sincronización con error, `SyncRunService` cuenta cuántas de las últimas ejecuciones del mismo
+recurso (sin contar las que siguen `running`) **fallaron seguidas**. Al llegar al umbral escribe en el log:
+
+```
+ERROR [SyncRunService] ALERTA: la sincronización de warehouses lleva 3 ejecuciones seguidas fallando (última causa: login)
+```
+
+- **Umbral:** variable `SYNC_ALERT_THRESHOLD` (por defecto `3`). Un éxito reinicia la cuenta.
+- **Mientras el problema siga**, cada fallo nuevo vuelve a escribir la línea (4.º, 5.º...). Cuando se conecte un
+  canal real, conviene limitar el aviso (por ejemplo, uno por hora).
+- Esa línea `ALERTA` es el texto que se convierte en un aviso: en producción, una alerta basada en logs de Cloud
+  Logging (correo o Slack). **El canal todavía no está conectado**: hoy solo queda en el log.
+- Probarlo sin tocar el `.env` (tres fallos seguidos y luego un éxito):
+  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:warehouses`
+
+## Problemas conocidos del entorno de desarrollo
+- **La API no arranca con `Cannot find module 'mssql'`** (u otro paquete): el contenedor tiene su propio
+  `node_modules` y quedó vacío o desactualizado. Con la API corriendo: `exec api npm ci`. Si el contenedor se
+  detiene por el error y no se puede entrar con `exec`, instalar sobre sus mismos volúmenes:
+  `docker run --rm --volumes-from gestyx-v2-api-1 -w /workspace gestyx-v2-api npm ci` y luego `up -d api`.
+- **`relation "..." does not exist`**: la base está vacía (por ejemplo, se recreó su volumen). Ejecutar las
+  migraciones: `docker compose -f docker-compose.dev.yml exec api npm run migration:run`. Las bodegas se
+  vuelven a llenar con `npm run sync:warehouses`.
+- **`EACCES` al compilar en tu PC** (`dist` o `.nx`): esas carpetas las crea el contenedor como `root`.
+  `sudo chown -R $USER:$USER dist .nx`, o compilar dentro del contenedor.
+
 ## Pendiente
 - Usuario de solo lectura para el DMS.
-- **Alertas por fallos seguidos** (contar las últimas ejecuciones `failed` de un recurso y avisar al llegar a un
-  umbral, por correo o Slack).
+- Conectar la línea `ALERTA` a un canal (correo o Slack) y limitar la frecuencia del aviso.
 - Cómo llega Cloud Run al servidor propio del DMS (VPN u otro camino de red).
 - Mover los secretos a Secret Manager al desplegar.
