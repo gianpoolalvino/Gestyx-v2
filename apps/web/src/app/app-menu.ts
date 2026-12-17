@@ -21,6 +21,14 @@ export const APP_MENU: NavGroup[] = [
           ],
         },
         {
+          label: 'Inventario',
+          icon: 'pi pi-warehouse',
+          open: true,
+          children: [
+            { label: 'Bodegas y ubicaciones', route: '/inventario/bodegas' },
+          ],
+        },
+        {
           label: 'Reportes',
           icon: 'pi pi-chart-bar',
           children: [

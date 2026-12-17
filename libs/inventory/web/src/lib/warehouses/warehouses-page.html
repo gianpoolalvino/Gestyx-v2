@@ -1,0 +1,416 @@
+<div class="flex flex-col gap-5">
+  <!-- Encabezado: título, estado y las dos acciones de sincronizar -->
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <nav class="text-xs text-muted-color mb-1">Inventario/Bodegas y Ubicaciones</nav>
+    </div>
+    <div class="flex w-full md:w-auto items-center gap-2">
+      <p-button
+        class="flex-1 md:flex-none order-2 md:order-1"
+        styleClass="w-full"
+        label="Sincronizar todo"
+        severity="secondary"
+        [outlined]="true"
+        [icon]="syncing() && syncScope() === 'all' ? 'pi pi-spin pi-spinner' : ''"
+        [disabled]="syncing()"
+        (onClick)="sync()"
+      />
+      @if (selected(); as warehouse) {
+        <p-button
+          [class]="mobileTab() === 'locations' ? 'flex-1 md:flex-none order-1 md:order-2' : 'hidden md:block md:order-2'"
+          styleClass="w-full"
+          [label]="'Sincronizar ' + warehouse.dmsId"
+          [icon]="syncing() && syncScope() === 'one' ? 'pi pi-spin pi-spinner' : 'pi pi-sync'"
+          [disabled]="syncing()"
+          (onClick)="syncSelected()"
+        />
+      }
+    </div>
+  </header>
+
+  <!-- Resultado de la última acción -->
+  @if (error(); as message) {
+    <p-message severity="error" [closable]="true" (onClose)="clearError()">{{ message }}</p-message>
+  }
+  @if (success(); as message) {
+    <p-message severity="success" [closable]="true" (onClose)="clearSuccess()">{{ message }}</p-message>
+  }
+
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <!-- Bodegas -->
+    <section
+      class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex-col gap-3"
+      [class]="mobileTab() === 'warehouses' ? 'flex' : 'hidden md:flex'"
+    >
+      <div class="flex items-center gap-2">
+        <h2 class="text-lg font-semibold">Bodegas</h2>
+        <span class="rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2 py-0.5 text-xs font-semibold">
+          {{ warehouses().length }}
+        </span>
+      </div>
+      <p-iconfield>
+        <p-inputicon class="pi pi-search" />
+        <input
+          pInputText
+          class="w-full"
+          placeholder="Buscar por código o nombre"
+          aria-label="Buscar bodega"
+          [value]="warehouseSearch()"
+          (input)="warehouseSearch.set($any($event.target).value)"
+        />
+      </p-iconfield>
+      <p-table
+        [value]="filteredWarehouses()"
+        [loading]="loading()"
+        dataKey="id"
+        [scrollable]="true"
+        scrollHeight="60vh"
+        size="small"
+      >
+        <ng-template #header>
+          <tr>
+            <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Código</th>
+            <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Nombre</th>
+            <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color text-right">Ubic.</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-warehouse>
+          <tr
+            class="cursor-pointer"
+            [class]="
+              selected()?.id === warehouse.id
+                ? 'bg-primary-50 dark:bg-primary-950'
+                : 'hover:bg-surface-100 dark:hover:bg-surface-800'
+            "
+            tabindex="0"
+            role="button"
+            [attr.aria-pressed]="selected()?.id === warehouse.id"
+            (click)="select(warehouse)"
+            (keydown.enter)="select(warehouse)"
+          >
+            <td class="font-mono text-sm" [class.font-bold]="selected()?.id === warehouse.id">{{ warehouse.dmsId }}</td>
+            <td [class.font-bold]="selected()?.id === warehouse.id" [class.text-primary]="selected()?.id === warehouse.id">
+              {{ warehouse.name }}
+            </td>
+            <td class="text-right" [class.font-bold]="selected()?.id === warehouse.id">
+              @if ((countByWarehouse().get(warehouse.id) ?? 0) > 0) {
+                {{ countByWarehouse().get(warehouse.id) }}
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="3" class="text-center text-muted-color py-6">
+              @if (warehouses().length === 0) {
+                Aún no hay bodegas. Pulsa «Sincronizar todo» para traerlas del DMS.
+              } @else {
+                Ninguna bodega coincide con «{{ warehouseSearch() }}».
+              }
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </section>
+
+    <!-- Ubicaciones de la bodega elegida -->
+    <section
+      class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex-col gap-3"
+      [class]="mobileTab() === 'locations' ? 'flex' : 'hidden md:flex'"
+    >
+      @if (selected(); as warehouse) {
+        <!-- Celular: volver a la lista de bodegas para elegir otra -->
+        <button
+          type="button"
+          class="md:hidden self-start inline-flex items-center gap-2 rounded-md border border-surface px-3 py-1.5 text-sm font-medium cursor-pointer"
+          (click)="mobileTab.set('warehouses')"
+        >
+          <i class="pi pi-arrow-left text-xs"></i>Bodegas
+        </button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold flex flex-wrap items-center gap-2">
+            {{ warehouse.name }}
+            <span class="font-mono text-xs rounded-md bg-blue-50 dark:bg-surface-800 border border-surface px-2 py-0.5">
+              {{ warehouse.dmsId }}
+            </span>
+          </h2>
+          <!-- Interruptor Todas / Activas -->
+          <div class="inline-flex rounded-lg border border-surface p-0.5 text-sm" role="group" aria-label="Filtrar ubicaciones">
+            <button
+              type="button"
+              class="rounded-md px-3 py-1 font-medium"
+              [class]="!onlyActive() ? 'bg-surface-100 dark:bg-surface-700 shadow-sm' : 'text-muted-color'"
+              (click)="onlyActive.set(false)"
+            >Todas ({{ selectedAllCount() }})</button>
+            <button
+              type="button"
+              class="rounded-md px-3 py-1 font-medium"
+              [class]="onlyActive() ? 'bg-surface-100 dark:bg-surface-700 shadow-sm' : 'text-muted-color'"
+              (click)="onlyActive.set(true)"
+            >Activas</button>
+          </div>
+        </div>
+        @if (selectedSyncedAt(); as synced) {
+          <p class="text-xs text-muted-color -mt-1">
+            <i class="pi pi-clock text-[10px] mr-1"></i>Actualizadas {{ timeAgo(synced) }}
+          </p>
+        }
+        <p-iconfield>
+          <p-inputicon class="pi pi-search" />
+          <input
+            pInputText
+            class="w-full"
+            placeholder="Buscar ubicación"
+            aria-label="Buscar ubicación"
+            [value]="locationSearch()"
+            (input)="locationSearch.set($any($event.target).value)"
+          />
+        </p-iconfield>
+        <!-- Celular: una fila por ubicación -->
+        <ul class="md:hidden flex flex-col divide-y divide-surface-200 dark:divide-surface-700 -mx-1">
+          @for (location of selectedLocations(); track location.id) {
+            <li class="flex items-center justify-between gap-3 px-1 py-3">
+              <div class="min-w-0">
+                <p class="font-mono text-xs text-muted-color">{{ location.dmsCode }}</p>
+                <p class="font-semibold truncate">{{ location.name }}</p>
+                @if (!location.isActive) {
+                  <span class="text-xs text-muted-color">Inactiva</span>
+                }
+              </div>
+              <button
+                type="button"
+                class="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-surface px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+                [attr.aria-label]="'Ver box de ' + location.name"
+                (click)="openBoxes(location)"
+              >
+                <i class="pi pi-box text-xs"></i>Box ({{ boxCountByLocation().get(location.id) ?? 0 }})
+              </button>
+            </li>
+          } @empty {
+            <li class="text-center text-muted-color py-6 text-sm">
+              @if (locationSearch() || onlyActive()) {
+                Ninguna ubicación coincide con el filtro.
+              } @else {
+                Esta bodega no tiene ubicaciones en el DMS.
+              }
+            </li>
+          }
+        </ul>
+
+        <!-- Pantalla grande: tabla -->
+        <p-table
+          class="hidden md:block"
+          [value]="selectedLocations()"
+          [loading]="loading()"
+          [scrollable]="true"
+          scrollHeight="60vh"
+          size="small"
+        >
+          <ng-template #header>
+            <tr>
+              <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Código</th>
+              <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Nombre</th>
+              <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Estado</th>
+              <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color text-right">Box</th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-location>
+            <tr>
+              <td class="font-mono text-sm">{{ location.dmsCode }}</td>
+              <td class="font-medium">{{ location.name }}</td>
+              <td>
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
+                  [class]="
+                    location.isActive
+                      ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'
+                      : 'bg-surface-100 text-muted-color dark:bg-surface-800'
+                  "
+                >
+                  <span class="size-1.5 rounded-full" [class]="location.isActive ? 'bg-green-500' : 'bg-surface-400'"></span>
+                  {{ location.isActive ? 'Activa' : 'Inactiva' }}
+                </span>
+              </td>
+              <td class="text-right">
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-md border border-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-100 dark:hover:bg-surface-800 cursor-pointer"
+                  [attr.aria-label]="'Ver box de ' + location.name"
+                  (click)="openBoxes(location)"
+                >
+                  <i class="pi pi-box text-xs"></i>Box ({{ boxCountByLocation().get(location.id) ?? 0 }})
+                </button>
+              </td>
+            </tr>
+          </ng-template>
+          <ng-template #emptymessage>
+            <tr>
+              <td colspan="4" class="text-center text-muted-color py-6">
+                @if (locationSearch() || onlyActive()) {
+                  Ninguna ubicación coincide con el filtro.
+                } @else {
+                  Esta bodega no tiene ubicaciones en el DMS. Si acabas de crearlas allá, pulsa «Sincronizar {{ warehouse.dmsId }}».
+                }
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      } @else {
+        <div class="flex flex-col items-center justify-center gap-2 text-center text-muted-color py-16">
+          <i class="pi pi-arrow-left text-2xl"></i>
+          <p>Elige una bodega de la lista para ver sus ubicaciones.</p>
+        </div>
+      }
+    </section>
+  </div>
+</div>
+
+<!-- Box de una ubicación -->
+<p-dialog
+  [visible]="!!boxLocation()"
+  (visibleChange)="$event ? null : closeBoxes()"
+  [modal]="true"
+  [draggable]="false"
+  [dismissableMask]="true"
+  [position]="isMobile() ? 'bottom' : 'center'"
+  [style]="isMobile() ? { width: '100vw', maxWidth: '100vw', margin: '0' } : { width: creatingBox() ? '50rem' : '36rem', maxWidth: '95vw' }"
+  maskStyleClass="backdrop-blur-sm bg-slate-900/40"
+>
+  <ng-template #header>
+    <div class="flex flex-col">
+      <span class="text-xs uppercase text-muted-color">{{ selected()?.name }} · {{ selected()?.dmsId }}</span>
+      <span class="text-lg font-semibold flex items-center gap-2">
+        Boxes de {{ boxLocation()?.name }}
+        <span class="rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2 py-0.5 text-xs font-semibold">
+          {{ locationBoxes().length }}
+        </span>
+      </span>
+    </div>
+  </ng-template>
+
+  <div class="flex flex-col md:flex-row gap-4">
+    <!-- Panel del formulario: a un lado de la lista en pantallas grandes (arriba en celular) -->
+    @if (creatingBox()) {
+      <aside class="md:w-64 md:shrink-0">
+        <form
+            class="flex flex-col gap-3 rounded-lg border border-surface bg-blue-50/50 dark:bg-surface-800 p-3"
+            (submit)="$event.preventDefault(); saveNewBox()"
+          >
+            <h3 class="font-semibold">Nuevo box</h3>
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted-color">
+              Nombre del box
+              <input
+                #boxNameInput
+                pInputText
+                class="w-full"
+                placeholder="Recepción motos"
+                maxlength="100"
+                [value]="newBoxName()"
+                (input)="newBoxName.set($any($event.target).value)"
+              />
+            </label>
+            <div class="flex items-center gap-2">
+              <p-button type="submit" label="Guardar" [disabled]="!canSaveBox()" />
+              <p-button type="button" label="Listo" severity="secondary" [text]="true" (onClick)="cancelNewBox()" />
+            </div>
+            <p class="text-xs text-muted-color">Enter guarda y deja listo el siguiente.</p>
+          </form>
+      </aside>
+    }
+
+    <!-- Lista de box -->
+    <div class="flex-1 min-w-0 flex flex-col gap-3">
+    <p-iconfield>
+      <p-inputicon class="pi pi-search" />
+      <input
+        pInputText
+        class="w-full"
+        placeholder="Buscar box por nombre"
+        aria-label="Buscar box"
+        [value]="boxSearch()"
+        (input)="boxSearch.set($any($event.target).value)"
+      />
+    </p-iconfield>
+
+    @if (boxError(); as message) {
+      <p-message severity="error" [closable]="false">{{ message }}</p-message>
+    }
+
+    <!-- Celular: lista simple -->
+    <ul class="md:hidden flex flex-col divide-y divide-surface-200 dark:divide-surface-700 max-h-[30vh] overflow-auto">
+      @for (box of locationBoxes(); track box.id) {
+        <li class="flex items-center justify-between gap-3 py-3">
+          <p class="truncate font-medium min-w-0">{{ box.name }}</p>
+          <button
+            type="button"
+            class="shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium cursor-pointer"
+            [class]="
+              box.isActive
+                ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'
+                : 'bg-surface-100 text-muted-color dark:bg-surface-800'
+            "
+            [attr.aria-label]="(box.isActive ? 'Desactivar ' : 'Activar ') + box.name"
+            (click)="toggleBox(box)"
+          >{{ box.isActive ? 'Activo' : 'Inactivo' }}</button>
+        </li>
+      } @empty {
+        <li class="text-center text-muted-color py-6 text-sm">
+          {{ boxSearch() ? 'Ningún box coincide con «' + boxSearch() + '».' : 'Esta ubicación aún no tiene box.' }}
+        </li>
+      }
+    </ul>
+
+    <!-- Pantalla grande: tabla -->
+    <p-table class="hidden md:block" [value]="locationBoxes()" [scrollable]="true" scrollHeight="30vh" size="small">
+      <ng-template #header>
+        <tr>
+          <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color">Nombre</th>
+          <th class="bg-blue-50 dark:bg-surface-800 text-xs uppercase text-muted-color text-right">Estado</th>
+        </tr>
+      </ng-template>
+      <ng-template #body let-box>
+        <tr>
+          <td class="font-medium">{{ box.name }}</td>
+          <td class="text-right">
+            <!-- Tocar el estado lo activa o desactiva -->
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium cursor-pointer"
+              [class]="
+                box.isActive
+                  ? 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'
+                  : 'bg-surface-100 text-muted-color dark:bg-surface-800'
+              "
+              [attr.aria-label]="(box.isActive ? 'Desactivar ' : 'Activar ') + box.name"
+              (click)="toggleBox(box)"
+            >
+              {{ box.isActive ? 'Activo' : 'Inactivo' }}
+            </button>
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template #emptymessage>
+        <tr>
+          <td colspan="2" class="text-center text-muted-color py-6">
+            @if (boxSearch()) {
+              Ningún box coincide con «{{ boxSearch() }}».
+            } @else {
+              Esta ubicación aún no tiene box. Pulsa «Nuevo box» para crear el primero.
+            }
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+    </div>
+  </div>
+
+  <!-- Pie fijo: siempre a la vista aunque la lista sea larga -->
+  <ng-template #footer>
+    <div class="flex w-full flex-wrap items-center justify-between gap-2">
+      <p-button label="Cerrar" severity="secondary" [outlined]="true" (onClick)="closeBoxes()" />
+      <p-button label="Nuevo box" icon="pi pi-plus" [disabled]="creatingBox()" (onClick)="startNewBox()" />
+    </div>
+  </ng-template>
+</p-dialog>

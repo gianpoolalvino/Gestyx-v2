@@ -1,1 +1,1 @@
-export * from './lib/web-inventory/web-inventory';
+export * from './lib/warehouses/warehouses-page';

@@ -49,3 +49,5 @@ vitest.config.*.timestamp*
 .vitest
 
 .env
+# fotos subidas en desarrollo (PHOTOS_DIR)
+/storage

@@ -45,6 +45,9 @@ export class MainLayout {
       .toUpperCase(),
   );
 
+  /** Menú lateral abierto (solo importa en pantallas chicas, donde es un cajón). */
+  protected readonly menuOpen = signal(false);
+
   /** Recuerda qué submenús el usuario abrió o cerró (clave = label del item). */
   private readonly expanded = signal<Record<string, boolean>>({});
 
