@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SyncRunService, SyncTrigger } from '@gestyx/api-dms';
+import { SyncLockService, SyncRunService, SyncTrigger } from '@gestyx/api-dms';
 import type { WarehouseSyncResult } from '@gestyx/contracts-inventory';
-import { WarehouseEntity } from './warehouse.entity';
+import { WarehouseEntity } from '../../warehouses/warehouse.entity';
 import { WarehouseSource } from './warehouse-source';
 
 /** Nombre con el que esta sincronización queda anotada en `sync_runs`. */
@@ -17,19 +17,23 @@ export class WarehouseSyncService {
         @Inject(WarehouseSource)
         private readonly source: WarehouseSource,
         private readonly syncRuns: SyncRunService,
+        private readonly lock: SyncLockService,
     ) {}
 
     /** Sincroniza y deja constancia en `sync_runs`. Si falla, anota el error y lo vuelve a lanzar. */
     async sync(triggeredBy: SyncTrigger): Promise<WarehouseSyncResult> {
-        const run = await this.syncRuns.start(RESOURCE, triggeredBy);
-        try {
-            const result = await this.syncWarehouses();
-            await this.syncRuns.succeed(run, result);
-            return result;
-        } catch (error) {
-            await this.syncRuns.fail(run, error);
-            throw error;
-        }
+        // Si ya hay otra sincronización de este recurso, lanza SyncAlreadyRunningError sin anotar nada.
+        return this.lock.runExclusive(RESOURCE, async () => {
+            const run = await this.syncRuns.start(RESOURCE, triggeredBy);
+            try {
+                const result = await this.syncWarehouses();
+                await this.syncRuns.succeed(run, result);
+                return result;
+            } catch (error) {
+                await this.syncRuns.fail(run, error);
+                throw error;
+            }
+        });
     }
 
     private async syncWarehouses(): Promise<WarehouseSyncResult> {

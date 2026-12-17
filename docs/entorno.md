@@ -49,10 +49,10 @@ docker compose -f docker-compose.dev.yml logs --tail 30 api
 
 ## Sincronización programada (cron)
 La sincronización periódica **no pasa por la API web**: es un comando que arranca Nest sin servidor HTTP,
-sincroniza una vez y termina (`apps/api/src/jobs/sync-warehouses.ts`).
+sincroniza una vez y termina (`apps/api/src/jobs/sync-catalogs.ts`): bodegas, luego ubicaciones y por último vehículos.
 
 ```bash
-docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses
+docker compose -f docker-compose.dev.yml exec -T api npm run sync:catalogs
 ```
 
 - **Código de salida:** `0` = bien, `1` = falló. El cron (o Cloud Scheduler) lo usa para saber si hubo un problema.
@@ -61,15 +61,15 @@ docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses
 - **Decisión (2026-12-03): en producción se programará con Cloud Scheduler + un Cloud Run Job** que ejecute este
   mismo comando; el DMS es alcanzable desde donde corra Gestyx. No se usa un cron dentro de la API (Cloud Run la
   apaga sin tráfico y con varias instancias se duplicaría). Para que el job funcione hay que compilar este
-  archivo como segunda entrada del build (`node dist/apps/api/sync-warehouses.js`) en lugar de usar `ts-node`,
+  archivo como segunda entrada del build (`node dist/apps/api/sync-catalogs.js`) en lugar de usar `ts-node`,
   y guardar las credenciales en Secret Manager. Un job que termina con código `1` se puede alertar desde
   Cloud Monitoring.
 - **Programarlo** (la frecuencia está por decidir; entre 15 min y 1 h según lo hablado). En desarrollo, o como
   puente mientras no existe el despliegue, con el `cron` de un servidor Linux, por ejemplo cada 15 minutos:
-  `*/15 * * * * cd /ruta/del/proyecto && docker compose -f docker-compose.dev.yml exec -T api npm run sync:warehouses`
+  `*/15 * * * * cd /ruta/del/proyecto && docker compose -f docker-compose.dev.yml exec -T api npm run sync:catalogs`
   En Cloud Run, la opción es un Cloud Run Job disparado por Cloud Scheduler con este mismo comando.
 - Para probar el fallo sin tocar el `.env`, cambiar la variable solo para ese proceso:
-  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:warehouses`
+  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:catalogs`
   (debe salir con código `1` y dejar una fila `failed` con `error_kind = login`).
 - **Limitaciones conocidas:**
   - Corre con `ts-node`, igual que las migraciones. Para producción habrá que decidir cómo empaquetarlo
@@ -91,7 +91,7 @@ ERROR [SyncRunService] ALERTA: la sincronización de warehouses lleva 3 ejecucio
 - Esa línea `ALERTA` es el texto que se convierte en un aviso: en producción, una alerta basada en logs de Cloud
   Logging (correo o Slack). **El canal todavía no está conectado**: hoy solo queda en el log.
 - Probarlo sin tocar el `.env` (tres fallos seguidos y luego un éxito):
-  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:warehouses`
+  `docker compose -f docker-compose.dev.yml exec -T -e DMS_PASSWORD=mala api npm run sync:catalogs`
 
 ## Problemas conocidos del entorno de desarrollo
 - **La API no arranca con `Cannot find module 'mssql'`** (u otro paquete): el contenedor tiene su propio
@@ -100,7 +100,7 @@ ERROR [SyncRunService] ALERTA: la sincronización de warehouses lleva 3 ejecucio
   `docker run --rm --volumes-from gestyx-v2-api-1 -w /workspace gestyx-v2-api npm ci` y luego `up -d api`.
 - **`relation "..." does not exist`**: la base está vacía (por ejemplo, se recreó su volumen). Ejecutar las
   migraciones: `docker compose -f docker-compose.dev.yml exec api npm run migration:run`. Las bodegas se
-  vuelven a llenar con `npm run sync:warehouses`.
+  vuelven a llenar con `npm run sync:catalogs`.
 - **`EACCES` al compilar en tu PC** (`dist` o `.nx`): esas carpetas las crea el contenedor como `root`.
   `sudo chown -R $USER:$USER dist .nx`, o compilar dentro del contenedor.
 

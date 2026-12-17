@@ -149,7 +149,125 @@ Reglas:
 
 ### locations (ubicaciones)
 Ubicaciones dentro de una bodega. Pertenecen a una bodega y su código es único dentro de ella.
-**Todavía sin diseñar**: falta encontrar su tabla en el DMS.
+**Estado: implementada y sincronizada (2026-12-14).** Primera corrida real: 380 ubicaciones creadas.
+
+Origen en el DMS (entorno de pruebas): tabla `bodegas_ubicacion`.
+
+| Columna del DMS | Tipo | Notas |
+|---|---|---|
+| `bodega` | smallint | Clave foránea a `bodegas.bodega`. Parte de la clave primaria |
+| `ubicacion` | varchar(5) | Código de la ubicación. Parte de la clave primaria |
+| `descripcion` | varchar(30), nulo permitido | Nombre |
+| `Es_taller` | varchar(1), nulo permitido | `S`/`N`/nulo. En las bodegas de vehículos solo hay `N` o nulo, así que **no hace falta filtrarla** |
+| `inactiva` | bit | Vale 0 en todas las filas hoy. Por ahora no se usa (igual que en bodegas) |
+
+Datos observados: 1.116 filas en total; **380 en las bodegas de vehículos**, repartidas en 21 de las 22 bodegas
+(`9999 DEMOS JAC BOGOTA` no tiene ninguna). La clave `(bodega, ubicacion)` no se repite, ningún código tiene espacios
+y ninguna descripción es nula.
+
+Tabla en Gestyx:
+
+| Columna | Tipo | Significado |
+|---|---|---|
+| `id` | uuid | Clave propia de Gestyx |
+| `warehouse_id` | uuid, FK a `warehouses.id` | Bodega a la que pertenece |
+| `dms_code` | varchar | Código en el DMS (columna `ubicacion`) |
+| `name` | varchar | Columna `descripcion` |
+| `is_active` | boolean, por defecto `true` | Igual que en bodegas |
+| `synced_at`, `created_at`, `updated_at` | timestamptz | Los de siempre |
+
+Reglas: único por (`warehouse_id`, `dms_code`); solo se sincronizan las ubicaciones de bodegas con
+`es_bod_vehiculos = 1`; primero se sincronizan las bodegas y después las ubicaciones; si una ubicación apunta a una
+bodega que aún no existe en Gestyx, se omite y se anota en el log. El `FOREIGN KEY` usa `ON DELETE RESTRICT`
+(no se puede borrar una bodega con ubicaciones).
+
+Cómo se sincroniza: `LocationSyncService` (upsert por bodega + código, no toca `is_active`), con el puerto
+`LocationSource` (adaptador falso y adaptador SQL Server, elegido con `DMS_PROVIDER`) y registro en `sync_runs` con
+`resource = 'locations'`. `fetchLocations()` trae todas con un `JOIN` a `bodegas`; `fetchLocations(bodega)` usa el
+parámetro `@bodega`. Endpoints: `GET /api/locations?warehouseId=<uuid>` y `POST /api/locations/sync`.
+El cron (`npm run sync:catalogs`) sincroniza primero bodegas y después ubicaciones.
+
+### boxes (box dentro de una ubicación)
+Un **box** es un lugar interno de una ubicación (una ubicación tiene varios box). **No existe en el DMS**: se crea y se
+edita en Gestyx, y la sincronización nunca lo toca. **Estado: implementada (2026-12-17), probada por API.**
+
+| Columna | Notas |
+|---|---|
+| `id` | Clave propia de Gestyx (uuid) |
+| `location_id` | FK a `locations`, `RESTRICT`. Un box no cambia de ubicación (se crea otro) |
+| `name` | Nombre (p. ej. «Recepción motos»). **Único dentro de su ubicación** (`UNIQUE(location_id, name)`). No hay código: el usuario solo escribe el nombre |
+| `is_active` | Activo/inactivo. No se borran box: pueden tener vehículos asignados |
+
+Vehículos: `vehicles.box_id` (FK a `boxes`, nulo = sin box). Se asigna **solo en Gestyx** con
+`PATCH /api/vehicles/:id/box` (`{"boxId": "<uuid>"}` o `{"boxId": null}` para quitarlo); el box debe ser de la
+**misma ubicación** del vehículo (si no, 400). La sincronización conserva el box del vehículo, salvo que el DMS lo
+mueva a otra ubicación: entonces `box_id` vuelve a nulo porque el box anterior ya no aplica.
+
+Endpoints: `GET /api/boxes` (`locationId` opcional), `GET /api/boxes/:id`, `POST /api/boxes`
+(`locationId`, `name`, `isActive` opcional; 409 si el nombre ya existe en la ubicación) y `PATCH /api/boxes/:id`
+(`name`, `isActive`). En pantalla: columna «Box (n)» en las ubicaciones, que abre el diálogo de esa ubicación.
+
+### vehicles (vehículos en inventario)
+Vehículos del inventario, copiados del DMS. Se identifican por el **VIN**.
+**Estado: implementada (2026-12-14), probada con datos inventados. La vista del DMS de pruebas está vacía (0 filas).**
+
+> **La vista solo muestra el mes en curso** (dato del equipo; no podemos ver su definición). Por eso un vehículo que deja de aparecer **no** significa que haya salido del inventario: Gestyx solo crea y actualiza vehículos, **nunca los borra ni los marca como salidos**. Una vista vacía o más corta tampoco borra nada. Saber qué vehículos siguen en stock requerirá otra fuente.
+
+Origen en el DMS: la vista `v_an_pdiinventarios` (21 columnas; no tenemos permiso para ver su definición).
+
+| Columna de Gestyx | Columna del DMS | Notas |
+|---|---|---|
+| `vin` (único) | `VIN` | Se recorta y se pasa a mayúsculas. Las filas sin VIN se ignoran. Si un VIN viene repetido gana la última fila |
+| `engine_number` | `NUMERO_MOTOR` | |
+| `plate` | `PLACA` | |
+| `brand_code`, `brand` | `CODIGO_MARCA`, `MARCA` | |
+| `model_code`, `model`, `model_year` | `CODIGO_MODELO`, `MODELO`, `YEARMOD` | |
+| `mileage` | `KILOMETRAJE` | |
+| `color_code`, `color` | `CODIGO_COLOR`, `COLOR` | |
+| `warehouse_id` | `CODIGO_BODEGA` | FK a `warehouses`. Nulo si Gestyx aún no tiene esa bodega |
+| `location_id` | `CODIGO_UBICACION` | FK a `locations`. Nulo si no existe o el DMS no la trae |
+| `box_id` | — | Solo de Gestyx (ver `boxes`) |
+| `synced_at`, `created_at`, `updated_at` | — | Los de siempre |
+
+**Columnas del DMS que no se copian todavía** (hay que ver datos reales para saber qué significan): `CODIGO_FAMILIA`,
+`FAMILIA`, `YEARFAB`, `TIPO`, `VE_DFECMOD` (todas `varchar(1)` no nulas, parecen indicadores), `FECHA_COMPRA`
+(texto `nvarchar(4000)`, formato desconocido), `BODEGA` y `UBICACION` (son los nombres; ya tenemos las tablas).
+
+Reglas: `VehicleSyncService` guarda por lotes de 200. Si el DMS devuelve cero vehículos se anota un aviso en el log y
+no se modifica nada. Endpoints: `GET /api/vehicles`
+(`warehouseId`, `locationId`, `search` por VIN/placa/motor, `limit` por defecto 100 y máximo 500),
+`GET /api/vehicles/:id` y `POST /api/vehicles/sync`. El cron sincroniza bodegas, ubicaciones y vehículos, en ese orden.
+
+## Cómo está ordenado el código (`libs/inventory/api/src/lib/`)
+```
+warehouses/   bodegas:     entidad, mapper, servicio, controlador de lectura
+locations/    ubicaciones: ídem
+boxes/        box dentro de una ubicación (solo de Gestyx, no viene del DMS; con DTOs porque se crean aquí)
+vehicles/     vehículos:   ídem
+dms/          todo lo que toca el DMS, también separado por tema:
+  warehouses/   puerto warehouse-source, adaptadores (sql-server-* y fake-*), servicio y controlador de sync
+  locations/    ídem para ubicaciones
+  vehicles/     ídem para vehículos
+  (raíz)        dms-http-error.ts (errores → HTTP) y sync-runs.controller.ts (GET /sync-runs/latest)
+api-inventory.module.ts   une las dos partes y elige el adaptador con DMS_PROVIDER
+```
+Regla: **las carpetas de negocio no conocen `dms/`; `dms/` sí conoce a las de negocio.** Así, cambiar de ERP o de
+base de datos solo toca `dms/`, y si hiciera falta se puede sacar a su propia librería. Entre las carpetas de negocio
+solo hay claves foráneas (ubicación → bodega; vehículo → ubicación y bodega). Se decidió no separar bodegas,
+ubicaciones y vehículos en librerías distintas: son una sola área de negocio y esas relaciones obligarían a
+dependencias entre librerías. Los endpoints `POST .../sync` están en `dms/` pero comparten la ruta con el controlador
+de lectura (`/api/warehouses/sync`, `/api/locations/sync`, `/api/vehicles/sync`).
+
+## Sincronizaciones: reglas comunes
+- **No corren dos a la vez por recurso.** `SyncLockService` usa un *advisory lock* de Postgres (equivalente a `GET_LOCK`
+  de MySQL; si el proceso muere, Postgres lo libera solo). Si ya hay una en curso: la API responde **409**
+  `{ kind: 'busy' }` y la pantalla dice «Ya hay una sincronización en curso»; el cron salta ese paso sin error.
+  No se anota nada en `sync_runs` para el intento rechazado.
+- **Sin duplicados:** las tablas sincronizadas tienen índice único sobre su clave del DMS (`dms_id`; bodega + `dms_code`;
+  `vin`) y se actualiza por esa clave, así que un reintento o una coincidencia no duplica.
+- **Registro:** cada ejecución queda en `sync_runs` (quién la disparó, cuándo, cuántas filas, causa del error).
+  `GET /api/sync-runs/latest` devuelve la última de cada recurso y la pantalla de bodegas la muestra
+  («Bodegas · última 10:35 · 22 leídas · 0 nuevas · automática»).
 
 ## Migraciones
 Las migraciones están en `apps/api/src/database/migrations/`. La conexión que usa la CLI está en
@@ -202,8 +320,12 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 | 2026-12-03 | La comunicación con el DMS es bidireccional; primero solo lectura | Escribir en el DMS es de mayor riesgo y se diseña aparte, con otro usuario y permisos mínimos |
 
 ## Pendiente / no sabemos aún
-- Encontrar la **tabla de ubicaciones** en el DMS y sus columnas.
-- ¿Las ubicaciones también vienen del DMS, o las crea Gestyx?
+- **Al poner en producción:** quitar `obtenerInventario.js` de `motordms.bat` (sistema anterior). Si no, los dos procesos
+  cargarían los mismos vehículos (el `UNIQUE(vin)` evita duplicados, pero se mantendría la carga doble).
+- **Vehículos:** la vista del DMS de pruebas está vacía; falta validar con datos reales el significado de las
+  columnas no copiadas, el formato de `FECHA_COMPRA` y si un VIN puede aparecer más de una vez.
+- **Box:** la sincronización/escritura hacia el DMS (fase B) no está diseñada; confirmar si algún día el DMS conocerá los box.
+- Valorar **desactivar** las ubicaciones que desaparezcan del DMS (hoy no se hace, igual que en bodegas).
 - Confirmar qué significa `es_bodega_obsoleta` en el DMS.
 - Cómo es el **DMS de Perú**: ¿el mismo producto que el de Colombia o uno distinto?
 - Cómo llega Cloud Run al servidor propio del DMS (VPN u otro camino de red).
@@ -217,3 +339,17 @@ Comprobar el resultado: `docker compose -f docker-compose.dev.yml exec db psql -
 - 2026-12-03: sincronización con adaptador falso (`WarehouseSource`, `WarehouseSyncService`, upsert por `dms_id`,
   `POST /api/warehouses/sync`). Pendiente: pantalla web con el botón "Sincronizar ahora", proteger el `POST`,
   adaptador real de SQL Server y `libs/dms` (solo cuando exista autenticación).
+- 2026-12-14: tabla `locations` (migración `AddLocations`), sincronización de ubicaciones desde el DMS real,
+  `DmsClient` con parámetros, endpoints `GET /api/locations` y `POST /api/locations/sync`. El comando del cron
+  pasó a llamarse `sync:catalogs` y sincroniza bodegas y luego ubicaciones.
+- 2026-12-14: tabla `vehicles` (migración `AddVehicles`), sincronización desde la vista `v_an_pdiinventarios`,
+  endpoints `GET /api/vehicles`, `GET /api/vehicles/:id` y `POST /api/vehicles/sync`. Probada con datos
+  inventados porque la vista está vacía en el DMS de pruebas.
+- 2026-12-14: candado por recurso (`SyncLockService`, 409 si ya hay una corriendo), `GET /api/sync-runs/latest` y resumen de
+  la última sincronización en pantalla. Se quitó `in_stock` de `vehicles` porque la vista solo muestra el mes en curso.
+- 2026-12-17: tabla `boxes` y columna `vehicles.box_id` (migración `AddBoxes`), endpoints `/api/boxes` y
+  `PATCH /api/vehicles/:id/box`, y diálogo de box en la pantalla de ubicaciones (con «Nuevo box»: Enter guarda y deja listo el siguiente nombre; la lista se ordena en orden natural, Box 2 antes que Box 10). Los box son solo de Gestyx.
+- 2026-12-17: se **borró** todo el ingreso vehicular (migraciones `AddVehicleRegistration`, `AddVehicleIntakes` y
+  `AddIntakeDetails` deshechas; tablas `vehicle_events`, `vehicle_intakes`, `vehicle_intake_checks`, `vehicle_observations`
+  y `vehicle_photos`; columnas `is_registered` y `registered_at`; sus pantallas y endpoints) para rehacerlo desde cero,
+  paso a paso. Respaldo del trabajo anterior fuera del repo: `~/Escritorio/respaldo-ingreso/`.

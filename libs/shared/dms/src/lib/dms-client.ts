@@ -10,12 +10,17 @@ export class DmsClient implements OnModuleDestroy {
     constructor(private readonly config: ConfigService) {}
 
     /** Solo lectura: rechaza todo lo que no sea un SELECT. */
-    async query<T>(text: string): Promise<T[]> {
+    async query<T>(text: string, params: Record<string, string | number> = {}): Promise<T[]> {
         if (!/^\s*select\s/i.test(text)) {
             throw new Error('DmsClient solo permite consultas SELECT');
         }
         const pool = await this.getPool();
-        const result = await pool.request().query<T>(text);
+        const request = pool.request();
+        // Los valores viajan aparte del texto (@nombre): nunca se pegan dentro del SQL.
+        for (const [name, value] of Object.entries(params)) {
+            request.input(name, value);
+        }
+        const result = await request.query<T>(text);
         return result.recordset;
     }
 

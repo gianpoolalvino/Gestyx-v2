@@ -14,6 +14,61 @@ Table warehouses {
   Note: 'Bodegas de vehículos sincronizadas desde el DMS. Solo lectura en Gestyx.'
 }
 
+Table locations {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  warehouse_id uuid [not null, ref: > warehouses.id, note: 'Bodega a la que pertenece']
+  dms_code varchar [not null, note: 'Columna ubicacion del DMS. Único dentro de su bodega']
+  name varchar [not null, note: 'Columna descripcion del DMS']
+  is_active boolean [not null, default: true, note: 'El DMS no aporta este dato']
+  synced_at timestamptz [note: 'Última sincronización con el DMS']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (warehouse_id, dms_code) [unique]
+  }
+
+  Note: 'Ubicaciones dentro de una bodega, sincronizadas desde el DMS. Solo lectura en Gestyx.'
+}
+
+Table boxes {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  location_id uuid [not null, ref: > locations.id, note: 'Ubicación a la que pertenece']
+  name varchar [not null, note: 'Único dentro de su ubicación']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (location_id, name) [unique]
+  }
+
+  Note: 'Lugar interno de una ubicación. Solo de Gestyx: no existe en el DMS ni lo toca la sincronización.'
+}
+
+Table vehicles {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  vin varchar [unique, not null, note: 'Columna VIN de la vista v_an_pdiinventarios']
+  engine_number varchar
+  plate varchar
+  brand_code varchar [not null]
+  brand varchar
+  model_code varchar
+  model varchar
+  model_year smallint
+  mileage integer
+  color_code varchar
+  color varchar
+  warehouse_id uuid [ref: > warehouses.id, note: 'Nulo si Gestyx aún no tiene la bodega']
+  location_id uuid [ref: > locations.id, note: 'Nulo si no existe o el DMS no la trae']
+  box_id uuid [ref: > boxes.id, note: 'Se asigna en Gestyx; debe ser de la misma ubicación']
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Vehículos del inventario sincronizados desde el DMS. Los datos del DMS son solo lectura; box_id es de Gestyx.'
+}
+
 Table sync_runs {
   id uuid [pk]
   resource varchar [not null, note: 'Qué se sincronizó: warehouses, ...']
