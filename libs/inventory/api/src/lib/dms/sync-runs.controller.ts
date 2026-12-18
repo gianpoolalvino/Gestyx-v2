@@ -6,7 +6,7 @@ import { SyncRunEntity } from '@gestyx/api-dms';
 import type { SyncRunSummary } from '@gestyx/contracts-inventory';
 
 /** Las sincronizaciones de este dominio, en el orden en que se muestran. */
-const RESOURCES = ['warehouses', 'locations', 'vehicles'];
+const RESOURCES = ['warehouses', 'locations', 'vehicle-arrivals'];
 
 @ApiTags('sync-runs')
 @Controller('sync-runs')

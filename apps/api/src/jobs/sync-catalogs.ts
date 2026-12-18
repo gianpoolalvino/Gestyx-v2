@@ -1,5 +1,5 @@
 /**
- * Comando de la sincronización programada de catálogos del DMS: bodegas, luego ubicaciones y por último vehículos (lo ejecuta el cron).
+ * Comando de la sincronización programada del DMS: bodegas, luego ubicaciones y por último los vehículos, que van al buzón de entrada (lo ejecuta el cron).
  *
  * No levanta el servidor web: arranca Nest sin HTTP, sincroniza una vez y termina.
  * Código de salida: 0 = bien, 1 = falló (el cron, o Cloud Scheduler, lo usa para saber si hubo un problema).
@@ -9,7 +9,7 @@ import 'reflect-metadata';
 import { INestApplicationContext, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SyncAlreadyRunningError } from '@gestyx/api-dms';
-import { LocationSyncService, VehicleSyncService, WarehouseSyncService } from '@gestyx/api-inventory';
+import { LocationSyncService, SyncArrivalsUseCase, WarehouseSyncService } from '@gestyx/api-inventory';
 import { AppModule } from '../app/app.module';
 
 async function runStep(logger: Logger, name: string, step: () => Promise<unknown>): Promise<void> {
@@ -29,12 +29,12 @@ async function main(): Promise<number> {
   let app: INestApplicationContext | undefined;
   try {
     app = await NestFactory.createApplicationContext(AppModule);
-    // Orden: las ubicaciones dependen de las bodegas y los vehículos de ambas.
+    // Orden: las ubicaciones dependen de las bodegas. Los vehículos van al buzón y solo guardan los códigos del DMS.
     // Si un paso falla se lanza el error y no se intentan los siguientes.
     // Si alguien ya está sincronizando ese recurso (por ejemplo, con el botón), se salta ese paso sin error.
     await runStep(logger, 'bodegas', () => app!.get(WarehouseSyncService).sync('scheduled'));
     await runStep(logger, 'ubicaciones', () => app!.get(LocationSyncService).sync('scheduled'));
-    await runStep(logger, 'vehículos', () => app!.get(VehicleSyncService).sync('scheduled'));
+    await runStep(logger, 'llegadas de vehículos', () => app!.get(SyncArrivalsUseCase).sync('scheduled'));
     return 0;
   } catch (error) {
     // Si falló la sincronización, SyncRunService ya la anotó en `sync_runs`.

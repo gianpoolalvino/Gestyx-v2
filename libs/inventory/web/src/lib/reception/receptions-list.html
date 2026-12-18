@@ -1,0 +1,258 @@
+<div class="flex flex-col gap-4">
+  <!-- ===== Encabezado ===== -->
+  <header class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 sm:p-5">
+    <div class="flex min-w-0 flex-col gap-2">
+      <h1 class="text-xl font-semibold sm:text-2xl">{{ copy.title }}</h1>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        @if (summary(); as s) {
+          @if (s.inProgress > 0) {
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-blue/10 px-2.5 py-1 font-medium text-brand-blue">
+              <span class="size-1.5 rounded-full bg-brand-blue"></span>{{ copy.inProgressChip(s.inProgress) }}
+            </span>
+          }
+        }
+        @if (updatedAt()) {
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-teal/10 px-2.5 py-1 font-medium text-brand-teal">
+            <span class="size-1.5 rounded-full bg-brand-teal"></span>{{ updatedLabel() }}
+          </span>
+        }
+      </div>
+      <p class="hidden text-sm text-muted-color sm:block">{{ copy.subtitle }}</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <p-button icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="loading()" [ariaLabel]="copy.refresh" [pTooltip]="copy.refresh" (onClick)="reload()" />
+      <p-button [label]="copy.newEntry" icon="pi pi-plus" (onClick)="openNew()" />
+    </div>
+  </header>
+
+  @if (loadError(); as message) {
+    <p-message severity="error">{{ message }}</p-message>
+  }
+
+  <!-- ===== Tarjetas ===== -->
+  <section class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    @let s = summary();
+    <article class="rounded-xl border border-surface border-t-4 border-t-brand-teal bg-surface-0 p-3 dark:bg-surface-900 sm:p-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-color">{{ copy.cardReceivedToday }}</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums sm:mt-2 sm:text-3xl">{{ s?.receivedSince ?? '—' }}</p>
+      <p class="mt-1 hidden text-xs text-muted-color sm:block">{{ copy.cardReceivedTodayHint }}</p>
+    </article>
+    <article class="rounded-xl border border-surface border-t-4 border-t-brand-blue bg-surface-0 p-3 dark:bg-surface-900 sm:p-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-color">{{ copy.cardInProgress }}</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums sm:mt-2 sm:text-3xl">{{ s?.inProgress ?? '—' }}</p>
+      <p class="mt-1 hidden text-xs text-muted-color sm:block">{{ copy.cardInProgressHint }}</p>
+    </article>
+    <article class="rounded-xl border border-surface border-t-4 border-t-brand-yellow bg-surface-0 p-3 dark:bg-surface-900 sm:p-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-color">{{ copy.cardPending }}</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums sm:mt-2 sm:text-3xl">{{ s?.pendingArrivals ?? '—' }}</p>
+      <p class="mt-1 hidden text-xs text-muted-color sm:block">{{ copy.cardPendingHint }}</p>
+    </article>
+    <article class="rounded-xl border border-surface border-t-4 border-t-brand-red bg-surface-0 p-3 dark:bg-surface-900 sm:p-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-color">{{ copy.cardReview }}</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums sm:mt-2 sm:text-3xl">{{ s?.needsReview ?? '—' }}</p>
+      <p class="mt-1 hidden text-xs text-muted-color sm:block">{{ copy.cardReviewHint }}</p>
+    </article>
+  </section>
+
+  <!-- ===== Filtros ===== -->
+  <section class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 p-3 dark:bg-surface-900 sm:p-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <p-iconfield class="min-w-0 flex-1 basis-48">
+        <p-inputicon class="pi pi-search" />
+        <input pInputText type="text" class="w-full" [placeholder]="copy.searchPlaceholder" [ngModel]="filters().search" (ngModelChange)="setFilter('search', $event)" />
+      </p-iconfield>
+
+      <!-- En pantallas chicas el resto de filtros se abre con este botón -->
+      <p-button
+        class="md:hidden"
+        [label]="copy.filtersButton"
+        icon="pi pi-sliders-h"
+        severity="secondary"
+        [outlined]="!filtersOpen()"
+        [badge]="chips().length > 0 ? chips().length.toString() : undefined"
+        [attr.aria-expanded]="filtersOpen()"
+        (onClick)="filtersOpen.set(!filtersOpen())"
+      />
+
+      <div [class]="filtersOpen() ? 'flex w-full flex-wrap items-center gap-3 md:contents' : 'hidden md:contents'">
+        <p-datepicker
+          selectionMode="range"
+          [readonlyInput]="true"
+          [showIcon]="true"
+          [showButtonBar]="false"
+          [placeholder]="copy.datePlaceholder"
+          [ngModel]="range()"
+          (ngModelChange)="onRange($event)"
+          [minDate]="minDate"
+          [maxDate]="maxDate"
+          [inputStyleClass]="'w-full'"
+          class="min-w-0 flex-1 md:w-44 md:flex-none"
+        />
+        <p-button [label]="copy.today" severity="secondary" [outlined]="!isToday()" (onClick)="goToday()" />
+        <p-multiselect
+          [options]="brands()"
+          [ngModel]="filters().brands"
+          (ngModelChange)="setFilter('brands', $event ?? [])"
+          [placeholder]="copy.brandPlaceholder"
+          [maxSelectedLabels]="1"
+          [selectedItemsLabel]="copy.brandsSelected"
+          [filter]="brands().length > 8"
+          class="w-full md:w-40"
+        />
+        <p-multiselect
+          [options]="warehouses()"
+          optionLabel="name"
+          optionValue="id"
+          [ngModel]="filters().warehouseIds"
+          (ngModelChange)="setFilter('warehouseIds', $event ?? [])"
+          [placeholder]="copy.warehousePlaceholder"
+          [maxSelectedLabels]="1"
+          [selectedItemsLabel]="copy.warehousesSelected"
+          [filter]="warehouses().length > 8"
+          class="w-full md:w-48"
+        />
+        <p-select
+          [options]="statusOptions"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="filters().status === 'all' ? null : filters().status"
+          (ngModelChange)="setFilter('status', $event ?? 'all')"
+          [placeholder]="copy.statusPlaceholder"
+          [showClear]="true"
+          class="w-full md:w-36"
+        />
+      </div>
+    </div>
+
+    @if (chips().length > 0) {
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-muted-color">{{ copy.activeFilters }}:</span>
+        @for (chip of chips(); track chip.key + (chip.value ?? '')) {
+          <span class="inline-flex items-center gap-1 rounded-full bg-brand-blue/10 py-1 pl-2.5 pr-1.5 font-medium text-brand-blue">
+            {{ chip.label }}
+            <button type="button" class="flex size-5 cursor-pointer items-center justify-center rounded-full hover:bg-brand-blue/20" [attr.aria-label]="'Quitar filtro ' + chip.label" (click)="removeChip(chip)">
+              <i class="pi pi-times text-[10px]"></i>
+            </button>
+          </span>
+        }
+        <button type="button" class="cursor-pointer font-medium text-brand-blue hover:underline" (click)="resetAll()">{{ copy.resetAll }}</button>
+      </div>
+    }
+  </section>
+
+  @if (limitReached()) {
+    <p-message severity="warn">{{ copy.limitNotice(limit) }}</p-message>
+  }
+
+  <!-- ===== Tabla: en celular solo VIN y estado (con lo demás debajo); en tableta se suma la hora, el modelo y la ubicación; en PC todo ===== -->
+  <section class="overflow-x-auto rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
+    <p-table
+      [value]="visible()"
+      [loading]="loading()"
+      dataKey="id"
+      [paginator]="true"
+      [rows]="10"
+      [rowsPerPageOptions]="[10, 25, 50, 100]"
+      [showCurrentPageReport]="true"
+      [currentPageReportTemplate]="copy.pageReport"
+      styleClass="gx-reception-table"
+    >
+      <ng-template #header>
+        <tr>
+          <th class="hidden w-10 text-xs uppercase text-muted-color lg:table-cell">#</th>
+          <th class="text-xs uppercase text-muted-color">{{ copy.colVin }}</th>
+          <th class="hidden whitespace-nowrap text-xs uppercase text-muted-color md:table-cell">{{ copy.colWhen }}</th>
+          <th class="hidden text-xs uppercase text-muted-color md:table-cell">{{ copy.colModel }}</th>
+          <th class="hidden text-xs uppercase text-muted-color lg:table-cell">{{ copy.colColor }}</th>
+          <th class="hidden text-xs uppercase text-muted-color lg:table-cell">{{ copy.colPlace }}</th>
+          <th class="text-xs uppercase text-muted-color">{{ copy.colStatus }}</th>
+          <th class="w-20 text-center text-xs uppercase text-muted-color">{{ copy.colActions }}</th>
+        </tr>
+      </ng-template>
+      <ng-template #body let-row let-index="rowIndex">
+        <tr>
+          <td class="hidden text-sm text-muted-color tabular-nums lg:table-cell">{{ index + 1 }}</td>
+          <td>
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-surface-100 py-1 pl-2.5 pr-1 font-mono text-sm dark:bg-surface-800">
+              <span class="text-muted-color">{{ splitVin(row.vin).head }}</span><strong>{{ splitVin(row.vin).tail }}</strong>
+              <button type="button" class="flex size-7 cursor-pointer items-center justify-center rounded text-muted-color hover:bg-surface-200 dark:hover:bg-surface-700" [attr.aria-label]="copy.copyVin" (click)="copyVinText(row.vin)">
+                <i class="text-xs" [class]="copiedVin() === row.vin ? 'pi pi-check text-brand-teal' : 'pi pi-copy'"></i>
+              </button>
+            </span>
+            <!-- Solo en celular: lo que en pantallas más grandes tiene su propia columna -->
+            <div class="mt-1.5 flex flex-col gap-0.5 md:hidden">
+              <p class="flex items-center gap-1.5 text-xs">
+                @if (row.brand) {
+                  <span class="rounded bg-brand-blue/10 px-1.5 py-0.5 font-semibold text-brand-blue">{{ row.brand }}</span>
+                }
+                <span class="truncate">{{ row.model }}</span>
+                <span class="size-2.5 shrink-0 rounded-full border border-surface-300 dark:border-surface-600" [style.background-color]="colorDot(row.color)"></span>
+              </p>
+              <p class="text-xs text-muted-color">{{ time(row.receivedAt) }} · {{ ago(row.receivedAt) }}</p>
+              @if (row.locationName) {
+                <p class="text-xs text-muted-color">{{ row.locationName }}@if (row.boxName) { · {{ row.boxName }} }</p>
+              }
+            </div>
+          </td>
+          <td class="hidden whitespace-nowrap md:table-cell">
+            <p class="font-mono text-sm font-medium tabular-nums">{{ time(row.receivedAt) }}</p>
+            <p class="text-xs text-muted-color">{{ day(row.receivedAt) }} · {{ ago(row.receivedAt) }}</p>
+          </td>
+          <td class="hidden md:table-cell">
+            <p class="flex items-center gap-2 text-sm">
+              @if (row.brand) {
+                <span class="rounded bg-brand-blue/10 px-1.5 py-0.5 text-xs font-semibold text-brand-blue">{{ row.brand }}</span>
+              }
+              <span class="min-w-0 truncate">{{ row.model }}</span>
+            </p>
+            <!-- En tableta no hay columna de ubicación: va aquí debajo -->
+            <p class="mt-0.5 text-xs text-muted-color lg:hidden">{{ row.warehouseName || '—' }}@if (row.locationName) { · {{ row.locationName }} }@if (row.boxName) { · {{ row.boxName }} }</p>
+          </td>
+          <td class="hidden whitespace-nowrap lg:table-cell">
+            <span class="inline-flex items-center gap-2 text-sm">
+              <span class="size-3 shrink-0 rounded-full border border-surface-300 dark:border-surface-600" [style.background-color]="colorDot(row.color)"></span>
+              {{ row.color || '—' }}
+            </span>
+          </td>
+          <td class="hidden min-w-48 lg:table-cell">
+            <p class="text-sm">{{ row.warehouseName || '—' }}</p>
+            @if (row.locationName) {
+              <p class="text-xs text-muted-color">{{ row.locationName }}@if (row.boxName) { · {{ row.boxName }} }</p>
+            }
+          </td>
+          <td>
+            @if (row.status === 'in_progress') {
+              <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-brand-blue">
+                <span class="size-1.5 rounded-full bg-brand-blue"></span>En registro
+              </span>
+            } @else {
+              <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-teal/10 px-2.5 py-1 text-xs font-semibold text-brand-teal">
+                <span class="size-1.5 rounded-full bg-brand-teal"></span>Registrado
+              </span>
+            }
+          </td>
+          <td class="text-center">
+            <p-button
+              icon="pi pi-eye"
+              severity="secondary"
+              [text]="true"
+              [rounded]="true"
+              [ariaLabel]="copy.viewVehicle + ' ' + row.vin"
+              [pTooltip]="copy.viewVehicle"
+              tooltipPosition="left"
+              (onClick)="view(row)"
+            />
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template #emptymessage>
+        <tr>
+          <td colspan="8" class="py-12 text-center">
+            <p class="font-semibold">{{ copy.emptyTitle }}</p>
+            <p class="mx-auto mt-1 max-w-md text-sm text-muted-color">{{ copy.emptyHelp }}</p>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </section>
+</div>

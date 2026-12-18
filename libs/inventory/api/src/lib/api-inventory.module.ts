@@ -10,7 +10,42 @@ import { WarehousesService } from './warehouses/warehouses.service';
 import { LocationEntity } from './locations/location.entity';
 import { LocationsController } from './locations/locations.controller';
 import { LocationsService } from './locations/locations.service';
+import { DeliveryNoteEntity } from './delivery-notes/delivery-note.entity';
 import { VehicleEntity } from './vehicles/vehicle.entity';
+import { VehicleEventEntity } from './vehicles/vehicle-event.entity';
+import { ArrivalRepository } from './arrivals/application/arrival.repository';
+import { CompleteReceptionsUseCase } from './arrivals/application/complete-receptions.use-case';
+import { ListArrivalsUseCase } from './arrivals/application/list-arrivals.use-case';
+import { ListReceptionsUseCase } from './arrivals/application/list-receptions.use-case';
+import { UpdateReceptionUseCase } from './arrivals/application/update-reception.use-case';
+import { ReceptionBatchRepository } from './arrivals/application/reception-batch.repository';
+import { ReceptionRepository } from './arrivals/application/reception.repository';
+import { RegisterVehicleReceptionUseCase } from './arrivals/application/register-vehicle-reception.use-case';
+import { SyncArrivalsUseCase } from './arrivals/application/sync-arrivals.use-case';
+import { ArrivalReceptionController } from './arrivals/infrastructure/arrival-reception.controller';
+import { ArrivalsController } from './arrivals/infrastructure/arrivals.controller';
+import { ReceptionsController } from './arrivals/infrastructure/receptions.controller';
+import { ArrivalSyncController } from './dms/vehicles/arrival-sync.controller';
+import { DmsVehicleArrivalEntity } from './arrivals/infrastructure/dms-vehicle-arrival.entity';
+import { TypeOrmArrivalRepository } from './arrivals/infrastructure/typeorm-arrival.repository';
+import { TypeOrmReceptionBatchRepository } from './arrivals/infrastructure/typeorm-reception-batch.repository';
+import { TypeOrmReceptionRepository } from './arrivals/infrastructure/typeorm-reception.repository';
+import { VehicleReceptionEntity } from './arrivals/infrastructure/vehicle-reception.entity';
+import { ListTransfersUseCase } from './transfers/application/list-transfers.use-case';
+import { ReceiveTransferUseCase } from './transfers/application/receive-transfer.use-case';
+import { SendTransferUseCase } from './transfers/application/send-transfer.use-case';
+import { TransferRepository } from './transfers/application/transfer.repository';
+import { TransfersController } from './transfers/infrastructure/transfers.controller';
+import { TypeOrmTransferRepository } from './transfers/infrastructure/typeorm-transfer.repository';
+import { VehicleTransferEntity } from './transfers/infrastructure/vehicle-transfer.entity';
+import { RequestTypeEntity } from './request-types/request-type.entity';
+import { RequestTypesController } from './request-types/request-types.controller';
+import { RequestTypesService } from './request-types/request-types.service';
+import { VehicleRequestEventEntity } from './vehicle-requests/vehicle-request-event.entity';
+import { VehicleRequestItemEntity } from './vehicle-requests/vehicle-request-item.entity';
+import { VehicleRequestEntity } from './vehicle-requests/vehicle-request.entity';
+import { VehicleRequestsController } from './vehicle-requests/vehicle-requests.controller';
+import { VehicleRequestsService } from './vehicle-requests/vehicle-requests.service';
 import { VehiclesController } from './vehicles/vehicles.controller';
 import { VehiclesService } from './vehicles/vehicles.service';
 
@@ -28,9 +63,7 @@ import { SqlServerLocationSource } from './dms/locations/sql-server-location-sou
 import { SqlServerVehicleSource } from './dms/vehicles/sql-server-vehicle-source';
 import { SqlServerWarehouseSource } from './dms/warehouses/sql-server-warehouse-source';
 import { SyncRunsController } from './dms/sync-runs.controller';
-import { VehicleSource } from './dms/vehicles/vehicle-source';
-import { VehicleSyncController } from './dms/vehicles/vehicle-sync.controller';
-import { VehicleSyncService } from './dms/vehicles/vehicle-sync.service';
+import { VehicleSource } from './arrivals/application/vehicle-source';
 import { WarehouseSource } from './dms/warehouses/warehouse-source';
 import { WarehouseSyncController } from './dms/warehouses/warehouse-sync.controller';
 import { WarehouseSyncService } from './dms/warehouses/warehouse-sync.service';
@@ -40,7 +73,7 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 
 @Module({
 	imports: [
-		TypeOrmModule.forFeature([WarehouseEntity, LocationEntity, BoxEntity, VehicleEntity, SyncRunEntity]),
+		TypeOrmModule.forFeature([WarehouseEntity, LocationEntity, BoxEntity, VehicleEntity, VehicleEventEntity, DeliveryNoteEntity, DmsVehicleArrivalEntity, VehicleReceptionEntity, VehicleTransferEntity, RequestTypeEntity, VehicleRequestEntity, VehicleRequestItemEntity, VehicleRequestEventEntity, SyncRunEntity]),
 		ApiDmsModule,
 	],
 	controllers: [
@@ -50,7 +83,13 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 		VehiclesController,
 		WarehouseSyncController,
 		LocationSyncController,
-		VehicleSyncController,
+		ArrivalsController,
+		ArrivalReceptionController,
+		ReceptionsController,
+		TransfersController,
+		RequestTypesController,
+		VehicleRequestsController,
+		ArrivalSyncController,
 		SyncRunsController,
 	],
 	providers: [
@@ -60,7 +99,25 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 		VehiclesService,
 		WarehouseSyncService,
 		LocationSyncService,
-		VehicleSyncService,
+		SyncArrivalsUseCase,
+		ListArrivalsUseCase,
+		RegisterVehicleReceptionUseCase,
+		CompleteReceptionsUseCase,
+		ListReceptionsUseCase,
+		UpdateReceptionUseCase,
+		RequestTypesService,
+		VehicleRequestsService,
+		SendTransferUseCase,
+		ReceiveTransferUseCase,
+		ListTransfersUseCase,
+		TypeOrmTransferRepository,
+		{ provide: TransferRepository, useExisting: TypeOrmTransferRepository },
+		TypeOrmReceptionBatchRepository,
+		{ provide: ReceptionBatchRepository, useExisting: TypeOrmReceptionBatchRepository },
+		TypeOrmReceptionRepository,
+		{ provide: ReceptionRepository, useExisting: TypeOrmReceptionRepository },
+		TypeOrmArrivalRepository,
+		{ provide: ArrivalRepository, useExisting: TypeOrmArrivalRepository },
 		FakeWarehouseSource,
 		SqlServerWarehouseSource,
 		FakeLocationSource,

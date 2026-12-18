@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DmsClient } from '@gestyx/api-dms';
-import { DmsVehicle, VehicleSource } from './vehicle-source';
+import { DmsVehicle, VehicleSource } from '../../arrivals/application/vehicle-source';
 
 /** Fila tal como viene de la vista del DMS. Estos nombres no salen de esta clase. */
 interface DmsVehicleRow {
@@ -41,17 +41,18 @@ export class SqlServerVehicleSource implements VehicleSource {
                 continue; // sin VIN no se puede identificar el vehículo
             }
             vehicles.push({
-                vin,
-                engineNumber: clean(row.NUMERO_MOTOR),
-                plate: clean(row.PLACA),
-                brandCode: String(row.CODIGO_MARCA),
-                brand: clean(row.MARCA),
-                modelCode: clean(row.CODIGO_MODELO),
-                model: clean(row.MODELO),
-                modelYear: row.YEARMOD ?? null,
-                mileage: row.KILOMETRAJE ?? null,
-                colorCode: clean(row.CODIGO_COLOR),
-                color: clean(row.COLOR),
+                // vin es igual a numero de motor ?
+                vin, // SI HAY
+                engineNumber: clean(row.NUMERO_MOTOR),  // si hay
+                plate: clean(row.PLACA), // si hay
+                brandCode: String(row.CODIGO_MARCA), // si hay
+                brand: clean(row.MARCA), // si hay
+                modelCode: clean(row.CODIGO_MODELO), // si hay
+                model: clean(row.MODELO), // si hay
+                modelYear: row.YEARMOD ?? null, // si hay
+                mileage: row.KILOMETRAJE ?? null, // si hay
+                colorCode: clean(row.CODIGO_COLOR), // si hay
+                color: clean(row.COLOR), // si hay
                 warehouseDmsId: String(row.CODIGO_BODEGA),
                 locationDmsCode: clean(row.CODIGO_UBICACION),
             });

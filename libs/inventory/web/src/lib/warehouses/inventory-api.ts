@@ -1,7 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  Arrival,
   Box,
+  CompleteReceptionsResult,
+  ReceptionChecklist,
+  ReceptionDetail,
+  ReceptionListItem,
+  ReceptionSummary,
+  TransferStatus,
+  VehicleReception,
+  VehicleTransfer,
   Location,
   SyncRunSummary,
   Vehicle,
@@ -39,6 +48,32 @@ export class InventoryApi {
     return this.http.get<Vehicle>(`/api/vehicles/${id}`);
   }
 
+  /** Cambia el box de un vehículo (`null` lo deja sin box). El box debe ser de la ubicación donde está el vehículo. */
+  assignBox(vehicleId: string, boxId: string | null, actorEmail?: string | null) {
+    return this.http.patch<Vehicle>(`/api/vehicles/${vehicleId}/box`, { boxId, ...(actorEmail ? { actorEmail } : {}) });
+  }
+
+  /** Traslados entre ubicaciones. Por defecto los pendientes de confirmar (`in_transit`). */
+  transfers(options: { status?: TransferStatus | 'all'; toLocationId?: string; locationId?: string; search?: string; limit?: number } = {}) {
+    const params: Record<string, string> = {};
+    if (options.status) params['status'] = options.status;
+    if (options.toLocationId) params['toLocationId'] = options.toLocationId;
+    if (options.locationId) params['locationId'] = options.locationId;
+    if (options.search) params['search'] = options.search;
+    if (options.limit) params['limit'] = String(options.limit);
+    return this.http.get<VehicleTransfer[]>('/api/transfers', { params });
+  }
+
+  /** Envía un vehículo a otra ubicación de su bodega: ya queda allí, pendiente de que el destino lo confirme. */
+  sendTransfer(body: { vehicleId: string; toLocationId: string; toBoxId?: string | null; carrier?: string | null; driver?: string | null; truckPlate?: string | null; notes?: string | null; sentByEmail?: string | null }) {
+    return this.http.post<VehicleTransfer>('/api/transfers', body);
+  }
+
+  /** El destino confirma que el vehículo llegó. */
+  receiveTransfer(id: string, body: { notes?: string | null; receivedByEmail?: string | null } = {}) {
+    return this.http.post<VehicleTransfer>(`/api/transfers/${id}/receive`, body);
+  }
+
   /** Última ejecución terminada de cada sincronización (bodegas, ubicaciones, vehículos). */
   latestSyncs() {
     return this.http.get<SyncRunSummary[]>('/api/sync-runs/latest');
@@ -68,5 +103,52 @@ export class InventoryApi {
 
   updateBox(id: string, changes: { name?: string; isActive?: boolean }) {
     return this.http.patch<Box>(`/api/boxes/${id}`, changes);
+  }
+
+  /** Vehículos del buzón que se pueden recibir (pendientes o en revisión) que coinciden con el VIN, completo o los últimos 6. */
+  receivableArrivals(search: string, limit = 20) {
+    return this.http.get<Arrival[]>('/api/arrivals', {
+      params: { status: 'receivable', search, limit: String(limit) },
+    });
+  }
+
+  /** Recibe un vehículo del buzón: crea el vehículo y su recepción (queda «en registro» hasta cerrar la tanda). */
+  receiveArrival(
+    arrivalId: string,
+    body: { locationId: string; boxId?: string | null; mileage?: number | null; notes?: string | null; checklist?: ReceptionChecklist | null },
+  ) {
+    return this.http.post<VehicleReception>(`/api/arrivals/${arrivalId}/reception`, body);
+  }
+
+  /** Recepciones que siguen «en registro» (sin cerrar). */
+  openReceptions() {
+    return this.http.get<ReceptionListItem[]>('/api/receptions', { params: { status: 'in_progress' } });
+  }
+
+  /** Una recepción con su vehículo, dónde quedó, checklist, guía (y los vehículos que vinieron con ella) y diario. */
+  receptionDetail(id: string) {
+    return this.http.get<ReceptionDetail>(`/api/receptions/${id}`);
+  }
+
+  /** Corrige una recepción (kilometraje, observaciones, checklist). Lo que no se manda no se toca; `null` lo borra. Devuelve el ingreso al día. */
+  updateReception(id: string, body: { mileage?: number | null; notes?: string | null; checklist?: ReceptionChecklist | null; editedByEmail?: string | null }) {
+    return this.http.patch<ReceptionDetail>(`/api/receptions/${id}`, body);
+  }
+
+  /** Todas las recepciones (cualquier estado) recibidas en el rango; `to` queda excluido. */
+  receptionsBetween(from: Date, to: Date, limit = 500) {
+    return this.http.get<ReceptionListItem[]>('/api/receptions', {
+      params: { status: 'all', from: from.toISOString(), to: to.toISOString(), limit: String(limit) },
+    });
+  }
+
+  /** Las cifras de las tarjetas; `since` es el inicio de hoy en la zona de quien consulta. */
+  receptionSummary(since: Date) {
+    return this.http.get<ReceptionSummary>('/api/receptions/summary', { params: { since: since.toISOString() } });
+  }
+
+  /** Cierra la tanda: vincula la guía (opcional) y hace visibles los vehículos. */
+  completeReceptions(body: { receptionIds: string[]; deliveryNoteNumber?: string | null; guideVins?: string[] | null }) {
+    return this.http.post<CompleteReceptionsResult>('/api/receptions/complete', body);
   }
 }

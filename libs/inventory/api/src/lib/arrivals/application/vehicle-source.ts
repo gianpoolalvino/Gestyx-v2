@@ -15,7 +15,7 @@ export interface DmsVehicle {
     locationDmsCode: string | null;
 }
 
-/** Puerto: de dónde salen los vehículos del inventario. Hoy es el DMS (o un falso para desarrollo). */
+/** Puerto: de dónde salen los vehículos que llegan al buzón de entrada. Hoy es el DMS (o un falso para desarrollo). */
 export interface VehicleSource {
     fetchVehicles(): Promise<DmsVehicle[]>;
 }

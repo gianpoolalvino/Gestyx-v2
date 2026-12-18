@@ -5,3 +5,17 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.app-dark, .app-dark *));
 @plugin "tailwindcss-primeui";
+
+/* Los cuatro colores de la franja del menú lateral: rojo = acción principal; azul, verde azulado y amarillo = acentos y estados. */
+@theme {
+  --color-brand-red: #de151c;
+  --color-brand-blue: #2370b7;
+  --color-brand-teal: #099b99;
+  --color-brand-yellow: #c9b416;
+}
+
+/* La lista de ingresos: celdas más compactas que las de PrimeNG para que quepan las siete columnas. */
+.gx-reception-table .p-datatable-thead > tr > th,
+.gx-reception-table .p-datatable-tbody > tr > td {
+  padding-inline: 0.5rem;
+}

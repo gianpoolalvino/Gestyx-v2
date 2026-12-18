@@ -1,0 +1,258 @@
+<div class="flex w-full flex-col gap-4 pb-6">
+  <header class="flex flex-col gap-1">
+    <button type="button" class="inline-flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm text-muted-color hover:underline" (click)="back()">
+      <i class="pi pi-arrow-left text-xs"></i>{{ copy.back }}
+    </button>
+    @if (detail(); as d) {
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="font-mono text-2xl sm:text-3xl">
+          <span class="text-muted-color">{{ splitVin(d.vin).head }}</span><span class="font-bold">{{ splitVin(d.vin).tail }}</span>
+        </h1>
+        <button type="button" class="flex size-9 cursor-pointer items-center justify-center rounded text-muted-color hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="copy.copyVin" (click)="copyVin()">
+          <i [class]="copied() ? 'pi pi-check text-brand-teal' : 'pi pi-copy'"></i>
+        </button>
+      </div>
+      <p class="flex flex-wrap items-center gap-2 text-sm text-muted-color">
+        @if (d.status === 'in_progress') {
+          <span class="rounded bg-brand-blue px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">{{ copy.statusInProgress }}</span>
+        } @else {
+          <span class="rounded bg-brand-teal px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">{{ copy.statusCompleted }}</span>
+        }
+        {{ copy.entered(when(d.receivedAt), d.receivedByEmail) }}
+        <button type="button" class="ml-auto min-h-10 cursor-pointer text-sm font-semibold text-brand-blue hover:underline" (click)="openEdit()">
+          <i class="pi pi-pencil mr-1 text-xs" aria-hidden="true"></i>{{ copy.edit }}
+        </button>
+      </p>
+    }
+  </header>
+
+  @if (loading() && !detail()) {
+    <p class="text-sm text-muted-color" role="status">{{ copy.loading }}</p>
+  }
+  @if (notFound()) {
+    <p-message severity="warn">{{ copy.notFound }}</p-message>
+  }
+  @if (error(); as message) {
+    <p-message severity="error">{{ message }}</p-message>
+    <p-button [label]="copy.retry" severity="secondary" [outlined]="true" styleClass="w-fit" (onClick)="load()" />
+  }
+
+  @if (detail(); as d) {
+    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+      <!-- Izquierda (2/3): vehículo, recepción, guía, checklist y observaciones -->
+      <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="vehicle-title">
+          <h2 id="vehicle-title" class="mb-3 text-base font-semibold">{{ copy.vehicleCard }}</h2>
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-4 text-sm md:grid-cols-4">
+            <div><dt class="text-xs text-muted-color">{{ copy.brand }}</dt><dd class="font-semibold">{{ d.brand ?? copy.none }}</dd></div>
+            <div class="md:col-span-2"><dt class="text-xs text-muted-color">{{ copy.model }}</dt><dd class="font-semibold">{{ d.model ?? copy.none }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.year }}</dt><dd class="font-semibold">{{ d.modelYear ?? copy.none }}</dd></div>
+            <div>
+              <dt class="text-xs text-muted-color">{{ copy.color }}</dt>
+              <dd class="flex items-center gap-2 font-semibold">
+                @if (d.color) {
+                  <span class="size-3 shrink-0 rounded-full border border-surface-300 dark:border-surface-600" [style.background-color]="colorDot(d.color)"></span>
+                }
+                {{ d.color ?? copy.none }}
+              </dd>
+            </div>
+            <div><dt class="text-xs text-muted-color">{{ copy.plate }}</dt><dd class="font-mono font-semibold">{{ d.plate ?? copy.none }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.engine }}</dt><dd class="font-mono font-semibold">{{ d.engineNumber ?? copy.none }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.warehouse }}</dt><dd class="font-semibold">{{ d.warehouseName ?? copy.none }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="reception-title">
+          <h2 id="reception-title" class="mb-3 text-base font-semibold">{{ copy.receptionCard }}</h2>
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-4 text-sm md:grid-cols-3">
+            <div><dt class="text-xs text-muted-color">{{ copy.receivedAt }}</dt><dd class="font-semibold">{{ when(d.receivedAt) }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.location }}</dt><dd class="font-semibold">{{ d.locationName ?? copy.none }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.box }}</dt><dd class="font-semibold">{{ d.boxName ?? copy.noBoxValue }}</dd></div>
+            <div><dt class="text-xs text-muted-color">{{ copy.mileage }}</dt><dd class="font-semibold">{{ d.mileage !== null ? (d.mileage + ' km') : copy.none }}</dd></div>
+            <div class="col-span-2"><dt class="text-xs text-muted-color">{{ copy.receivedBy }}</dt><dd class="truncate font-semibold">{{ d.receivedByEmail ?? copy.notRecorded }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="guide-title">
+          <h2 id="guide-title" class="mb-3 text-base font-semibold">{{ copy.guideCard }}</h2>
+          @if (d.deliveryNote; as note) {
+            <div class="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p class="text-xs text-muted-color">{{ copy.guideNumber }}</p>
+                <p class="font-mono text-lg font-bold">{{ note.number }}</p>
+              </div>
+              <p class="text-sm text-muted-color">{{ copy.guideVehicles(note.vehicles.length) }}</p>
+            </div>
+
+            @if (note.hasFile) {
+              <p class="mt-2 text-sm"><span class="text-muted-color">{{ copy.guideFile }}:</span> {{ note.fileName }}</p>
+            } @else {
+              <p class="mt-2 text-sm text-muted-color">{{ copy.guideFileMissing }}</p>
+            }
+
+            <ul class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+              @for (vehicle of note.vehicles; track vehicle.receptionId) {
+                <li>
+                  @if (vehicle.receptionId === d.id) {
+                    <div class="flex items-center gap-3 rounded-lg border border-brand-blue/40 bg-brand-blue/10 p-2.5" aria-current="true">
+                      <span class="min-w-0 flex-1">
+                        <span class="block font-mono text-sm">
+                          <span class="text-muted-color">{{ splitVin(vehicle.vin).head }}</span><span class="font-bold">{{ splitVin(vehicle.vin).tail }}</span>
+                        </span>
+                        <span class="block truncate text-xs text-muted-color">{{ vehicle.brand }} {{ vehicle.model }}</span>
+                      </span>
+                      <span class="rounded-full bg-brand-blue px-2 py-0.5 text-xs font-semibold text-white">{{ copy.guideThisOne }}</span>
+                    </div>
+                  } @else {
+                    <button
+                      type="button"
+                      class="flex w-full cursor-pointer items-center gap-3 rounded-lg border border-surface p-2.5 text-left hover:border-brand-blue/50 hover:bg-brand-blue/5"
+                      [attr.aria-label]="copy.guideOpen + ' ' + vehicle.vin"
+                      (click)="openReception(vehicle.receptionId)"
+                    >
+                      <span class="min-w-0 flex-1">
+                        <span class="block font-mono text-sm">
+                          <span class="text-muted-color">{{ splitVin(vehicle.vin).head }}</span><span class="font-bold">{{ splitVin(vehicle.vin).tail }}</span>
+                        </span>
+                        <span class="block truncate text-xs text-muted-color">{{ vehicle.brand }} {{ vehicle.model }}</span>
+                      </span>
+                      <i class="pi pi-chevron-right text-xs text-muted-color" aria-hidden="true"></i>
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="text-sm text-muted-color">{{ copy.noGuide }}</p>
+          }
+        </section>
+
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="checklist-title">
+          <h2 id="checklist-title" class="mb-3 text-base font-semibold">{{ copy.checklistCard }}</h2>
+          @if (!d.checklist) {
+            <p class="flex flex-wrap items-center gap-x-3 text-sm text-muted-color">
+              {{ copy.checklistNone }}
+              <button type="button" class="min-h-10 cursor-pointer font-semibold text-brand-blue hover:underline" (click)="openEdit()">{{ copy.completeChecklist }}</button>
+            </p>
+          } @else {
+            <p class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-surface-100 px-3 py-2.5 text-sm dark:bg-surface-800">
+              <strong>{{ copy.checklistSummary(arrived(), checklistTotal) }}</strong>
+              @if (keyCopies() !== null) {
+                <strong>{{ copy.keysSummary(keyCopies() ?? 0) }}</strong>
+              }
+              @if (missing().length > 0) {
+                <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-brand-yellow"></span>{{ copy.missingSummary(missing()) }}</span>
+              } @else {
+                <span class="inline-flex items-center gap-1.5 text-brand-teal"><span class="size-2 rounded-full bg-brand-teal"></span>{{ copy.allPresent }}</span>
+              }
+            </p>
+            <div class="flex flex-col gap-4">
+              @for (group of checklistGroups(); track group.key) {
+                <div>
+                  <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-color">{{ group.label }}</p>
+                  <ul class="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+                    @for (row of group.rows; track row.key) {
+                      <li class="flex min-h-10 items-center gap-2.5 rounded-lg px-2 text-sm" [class]="row.status === 'missing' ? 'bg-brand-yellow/15 font-semibold' : ''">
+                        <span
+                          class="flex size-5 shrink-0 items-center justify-center rounded-full text-white"
+                          [class]="row.status === 'present' ? 'bg-brand-teal' : row.status === 'missing' ? 'bg-brand-yellow' : 'bg-surface-300 dark:bg-surface-600'"
+                          aria-hidden="true"
+                        >
+                          <i class="pi text-[10px]" [class]="row.status === 'present' ? 'pi-check' : row.status === 'missing' ? 'pi-times' : 'pi-minus'"></i>
+                        </span>
+                        <span class="min-w-0 flex-1" [class]="row.status === 'unknown' ? 'text-muted-color' : ''">{{ row.label }}</span>
+                        @if (row.status === 'missing') {
+                          <span class="text-xs font-semibold text-muted-color">{{ copy.checklistMissing }}</span>
+                        }
+                        <span class="sr-only">{{ row.status === 'present' ? copy.checklistArrived : row.status === 'missing' ? copy.checklistMissing : '' }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+              @if (d.checklist.otherAccessories) {
+                <div>
+                  <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-color">{{ copy.otherAccessories }}</p>
+                  <p class="text-sm font-semibold">{{ d.checklist.otherAccessories }}</p>
+                </div>
+              }
+            </div>
+          }
+        </section>
+
+        @if (d.notes) {
+          <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+            <h2 class="mb-2 text-base font-semibold">{{ copy.notesCard }}</h2>
+            <p class="whitespace-pre-line rounded-lg bg-surface-100 px-3 py-2.5 text-sm dark:bg-surface-800">{{ d.notes }}</p>
+          </section>
+        }
+      </div>
+
+      <!-- Derecha (1/3): fotos e historial -->
+      <div class="flex min-w-0 flex-col gap-4">
+        <section class="flex items-center gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="photos-title">
+          <i class="pi pi-camera text-xl text-muted-color" aria-hidden="true"></i>
+          <div>
+            <h2 id="photos-title" class="text-base font-semibold">{{ copy.photosCard }}</h2>
+            <p class="text-sm text-muted-color">{{ copy.photosNone }}</p>
+          </div>
+        </section>
+
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="history-title">
+          <h2 id="history-title" class="mb-3 text-base font-semibold">{{ copy.historyCard }}</h2>
+          <ol class="flex flex-col">
+            @for (entry of timeline(); track entry.id; let last = $last) {
+              <li class="flex gap-3">
+                <span class="flex flex-col items-center">
+                  <span class="mt-1.5 size-2.5 shrink-0 rounded-full" [class]="entry.tone === 'teal' ? 'bg-brand-teal' : entry.tone === 'yellow' ? 'bg-brand-yellow' : 'bg-brand-blue'"></span>
+                  @if (!last) {
+                    <span class="w-px flex-1 bg-surface-300 dark:bg-surface-700"></span>
+                  }
+                </span>
+                <div class="pb-4">
+                  <p class="text-sm font-medium">{{ entry.text }}</p>
+                  <p class="text-xs text-muted-color">{{ when(entry.at) }}@if (entry.by) { · {{ copy.by(entry.by) }} }</p>
+                  @if (entry.notes) {
+                    <p class="text-xs">{{ entry.notes }}</p>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    </div>
+  }
+</div>
+
+<p-dialog [visible]="editing()" (visibleChange)="!$event && closeEdit()" [modal]="true" [draggable]="false" [closable]="!saving()" [header]="copy.editTitle" [style]="{ width: '44rem', maxWidth: '96vw' }" [contentStyle]="{ maxHeight: '75vh' }">
+  <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); saveEdit()">
+    <p class="text-sm text-muted-color">{{ copy.editHelp }}</p>
+
+    <div class="flex flex-col gap-1">
+      <label for="edit-mileage" class="text-xs font-semibold uppercase text-muted-color">{{ copy.mileageLabel }}</label>
+      <input id="edit-mileage" class="h-12 w-full max-w-60 rounded-lg border bg-surface-0 px-3 text-base dark:bg-surface-900" [class]="editMileageInvalid() ? 'border-red-500' : 'border-surface-300 dark:border-surface-700'" type="text" inputmode="numeric" autocomplete="off" [value]="editMileage()" (input)="editMileage.set($any($event.target).value)" />
+      @if (editMileageInvalid()) {
+        <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ copy.mileageInvalid }}</p>
+      }
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <label for="edit-notes" class="text-xs font-semibold uppercase text-muted-color">{{ copy.notesCard }}</label>
+      <textarea id="edit-notes" class="min-h-24 w-full rounded-lg border border-surface-300 bg-surface-0 p-3 text-base dark:border-surface-700 dark:bg-surface-900" maxlength="1000" [value]="editNotes()" (input)="editNotes.set($any($event.target).value)"></textarea>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <h3 class="text-sm font-semibold">{{ copy.checklistCard }}</h3>
+      <gx-checklist-editor idPrefix="edit-checklist" [value]="editChecklist()" (valueChange)="editChecklist.set($event)" />
+    </div>
+
+    @if (editError(); as message) {
+      <p-message severity="error">{{ message }}</p-message>
+    }
+    <div class="flex flex-wrap justify-end gap-2">
+      <p-button type="button" [label]="copy.editCancel" severity="secondary" [outlined]="true" [disabled]="saving()" (onClick)="closeEdit()" />
+      <p-button type="submit" [label]="saving() ? copy.editSaving : copy.editSave" [disabled]="!editCanSave()" />
+    </div>
+  </form>
+</p-dialog>

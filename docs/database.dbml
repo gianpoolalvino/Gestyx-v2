@@ -92,3 +92,188 @@ Table sync_runs {
 }
 
 // locations (ubicaciones): pendiente de diseñar, falta encontrar su tabla en el DMS.
+
+// ---- Rediseño del flujo de VIN, por partes (2026-12-18) ----
+// Flujo: DMS → dms_vehicle_arrivals (buzón) → vehicle_receptions (alguien confirma que llegó) → vehicles (+ trazabilidad, pendiente).
+// dms_vehicle_arrivals: IMPLEMENTADA (migración AddDmsVehicleArrivals; sincronización y GET /api/arrivals). Probada con el adaptador falso: la vista del DMS de pruebas está vacía.
+// vehicle_receptions: IMPLEMENTADA (migración AddVehicleReceptions + POST /api/arrivals/:id/reception). Falta la pantalla. Cada recepción se guarda al registrarla (in_progress) y el vehículo queda oculto hasta cerrar la tanda con POST /api/receptions/complete (completed), que vincula la guía opcional.
+// vehicle_events: IMPLEMENTADA (received, box_changed y reception_edited).
+// El resto de la propuesta (catálogos, vehicles nuevo, eventos...) está en propuesta-vin.dbml.
+Table dms_vehicle_arrivals {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  vin varchar [unique, not null, note: 'Normalizado (mayúsculas, sin espacios). Si no mide 17 queda en needs_review, y igual se puede recibir']
+  engine_number varchar
+  plate varchar
+  brand_code varchar
+  brand varchar
+  model_code varchar
+  model varchar
+  model_year smallint
+  mileage integer
+  color_code varchar
+  color varchar
+  warehouse_dms_id varchar [note: 'Código de la bodega según el DMS (texto, sin FK)']
+  location_dms_code varchar [note: 'Código de la ubicación según el DMS (texto, sin FK)']
+  payload_hash varchar [not null, note: 'Hash de los campos normalizados; si cambia, el DMS modificó algo']
+  status varchar [not null, default: 'pending', note: 'pending, needs_review, registered o discarded']
+  review_reason varchar [note: 'Observación del VIN (hoy solo invalid_vin_length). Se conserva aunque el arrival se reciba']
+  last_seen_at timestamptz [not null, note: 'Última vez que el DMS mostró este vehículo. La vista solo trae el mes en curso: no verlo no significa que salió']
+  vehicle_id uuid [unique, ref: - vehicles.id, note: 'Vehículo creado al recibir este arrival. Nulo hasta entonces. CHECK: status = registered si y solo si tiene vehicle_id']
+  created_at timestamptz [not null, note: 'Momento en que se detectó']
+  updated_at timestamptz [not null]
+
+  indexes {
+    (status, created_at)
+  }
+
+  Note: 'Buzón de entrada. Solo lo escribe la sincronización con el DMS. Nunca se borra por dejar de aparecer en la vista. discarded_reason se agregará con la pantalla de descartar.'
+}
+
+Table vehicle_receptions {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  arrival_id uuid [unique, not null, ref: - dms_vehicle_arrivals.id, note: 'Arrival del que sale. ÚNICO: un arrival se recibe una sola vez (última defensa contra la doble recepción)']
+  vehicle_id uuid [not null, ref: > vehicles.id, note: 'Vehículo creado al recibir']
+  location_id uuid [not null, ref: > locations.id, note: 'Ubicación donde se dejó. Debe ser de la bodega del vehículo']
+  box_id uuid [ref: > boxes.id, note: 'Box donde se dejó. Opcional. Debe ser de la ubicación']
+  status varchar [not null, default: 'in_progress', note: 'CHECK: in_progress (registro de la tanda abierto, vehículo oculto) | completed (tanda cerrada)']
+  completed_at timestamptz [note: 'Cuándo se cerró la tanda. CHECK: completed si y solo si tiene fecha']
+  delivery_note_id uuid [ref: > delivery_notes.id, note: 'Guía con la que llegó. Opcional: se puede adjuntar después. Una guía, muchas recepciones']
+  mileage integer [note: 'Kilometraje al recibirlo']
+  received_by_email varchar [note: 'Quién lo recibió: correo del login con Google. Nulo hasta que exista el login; no hay tabla de usuarios']
+  received_at timestamptz [not null]
+  notes text
+  checklist jsonb [note: 'Checklist de ingreso, igual para todos: {version, items:{jack:true,...}, keyCopies, otherAccessories}. Nulo si no se llenó. La lista de ítems está en contracts (reception-checklist.ts)']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    vehicle_id
+    (status, received_at)
+  }
+
+  Note: 'Confirmación física de la llegada de un vehículo. En una sola transacción se crea el vehículo, esta fila y se marca el arrival como registered. La bodega no se guarda aquí: sale de location_id (locations.warehouse_id). La guía de remisión está en delivery_notes (1 guía → muchas recepciones) y aquí solo se apunta a ella con delivery_note_id. REGLAS (las valida el servidor, ver checkReception): (1) el arrival debe estar pending o needs_review (un VIN de longitud distinta de 17 igual entra, con su observación); (2) debe tener código de marca; (3) location_id debe ser de la BODEGA del arrival (warehouses.dms_id = arrival.warehouse_dms_id) y Gestyx debe tener esa bodega; (4) box_id debe ser de esa ubicación. DOBLE RECEPCIÓN: se evita con un bloqueo de la fila del arrival (FOR UPDATE) y, como último recurso, con los UNIQUE de arrival_id (aquí), vin (vehicles) y vehicle_id (arrivals).'
+}
+
+Table request_types {
+  id uuid [pk]
+  code varchar [unique, not null, note: 'Clave estable para el código (delivery, exhibition...). No se cambia']
+  name varchar [unique, not null, note: 'Nombre para mostrar (Entrega). Editable']
+  due_days smallint [not null, note: 'Días para atender la solicitud (1 a 365). Por confirmar si son hábiles o calendario']
+  first_alert_days smallint [not null, note: 'Día del primer aviso de atraso']
+  final_alert_days smallint [not null, note: 'Día del aviso final. CHECK 0 <= first <= final <= due_days']
+  is_active boolean [not null, default: true, note: 'Inactivo = no se ofrece en solicitudes nuevas; no se borra']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Catálogo de tipos de solicitud de vehículos. IMPLEMENTADA (migración AddRequestTypes, con los 8 tipos de la base anterior). Base de la futura solicitud.'
+}
+
+Table vehicle_requests {
+  id uuid [pk]
+  number int [unique, not null, note: 'Correlativo que ve la persona']
+  request_type_id uuid [not null, ref: > request_types.id]
+  destination_location_id uuid [not null, ref: > locations.id]
+  required_date date [not null, note: 'Fecha en que se necesitan los vehículos']
+  comment text
+  status varchar [not null, default: 'sent', note: 'sent|received|processing|dispatched|delivered|rejected; sale de los vehículos (el más atrasado entre los abiertos)']
+  requested_by_email varchar [note: 'Nulo hasta el login con Google']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Solicitud de vehículos. IMPLEMENTADA (migración AddVehicleRequests). El enlace con vehicle_transfers aún no existe.'
+}
+
+Table vehicle_request_items {
+  id uuid [pk]
+  request_id uuid [not null, ref: > vehicle_requests.id]
+  vehicle_id uuid [not null, ref: > vehicles.id, note: 'Único mientras la solicitud siga abierta (índice parcial)']
+  status varchar [not null, default: 'sent']
+  reject_reason text [note: 'Obligatorio si status = rejected; solo existe entonces']
+  status_changed_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (request_id, vehicle_id) [unique]
+  }
+}
+
+Table vehicle_request_events {
+  id uuid [pk]
+  request_id uuid [not null, ref: > vehicle_requests.id]
+  item_id uuid [ref: > vehicle_request_items.id, note: 'Nulo en created']
+  type varchar [not null, note: 'created | status_changed']
+  to_status varchar [not null]
+  actor_email varchar
+  notes text
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Diario de la solicitud: solo se agregan filas.'
+}
+
+Table vehicle_transfers {
+  id uuid [pk]
+  vehicle_id uuid [not null, ref: > vehicles.id]
+  from_location_id uuid [not null, ref: > locations.id]
+  from_box_id uuid [ref: > boxes.id]
+  to_location_id uuid [not null, ref: > locations.id, note: 'Misma bodega que el vehículo. CHECK: distinta de from_location_id']
+  to_box_id uuid [ref: > boxes.id, note: 'Opcional; debe ser de to_location_id']
+  status varchar [not null, default: 'in_transit', note: 'CHECK: in_transit | received | superseded. received si y solo si hay received_at']
+  sent_at timestamptz [not null]
+  sent_by_email varchar [note: 'Nulo hasta que exista el login con Google']
+  received_at timestamptz
+  received_by_email varchar
+  carrier varchar [note: 'Texto libre']
+  driver varchar [note: 'Texto libre']
+  truck_plate varchar [note: 'Placa del camión que lo lleva']
+  notes text [note: 'Observaciones al enviar']
+  receive_notes text [note: 'Observaciones al recibir']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (status, sent_at)
+    vehicle_id [unique, note: 'PARCIAL: WHERE status = in_transit. Un solo traslado sin confirmar por vehículo']
+  }
+
+  Note: 'Traslado entre ubicaciones de la misma bodega, en dos pasos. IMPLEMENTADA (migración AddVehicleTransfers). Al enviar el vehículo ya queda en el destino; recibir es la confirmación. Cada paso escribe su evento en vehicle_events.'
+}
+
+Table vehicle_events {
+  id uuid [pk]
+  vehicle_id uuid [not null, ref: > vehicles.id]
+  type varchar [not null, note: 'CHECK: received | box_changed | reception_edited | transfer_sent | transfer_received. Se amplía al añadir tipos']
+  occurred_at timestamptz [not null]
+  actor_email varchar [note: 'Quién lo hizo (correo del login con Google). Nulo hasta que exista el login; no hay tabla de usuarios']
+  from_location_id uuid [ref: > locations.id]
+  to_location_id uuid [ref: > locations.id]
+  from_box_id uuid [ref: > boxes.id]
+  to_box_id uuid [ref: > boxes.id]
+  reception_id uuid [ref: > vehicle_receptions.id, note: 'Solo en received. CHECK: es received si y solo si tiene reception_id']
+  transfer_id uuid [ref: > vehicle_transfers.id, note: 'Solo en transfer_sent y transfer_received. CHECK: es de traslado si y solo si tiene transfer_id']
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (vehicle_id, occurred_at)
+  }
+
+  Note: 'Diario del vehículo (trazabilidad). IMPLEMENTADA (migración AddVehicleEvents). SOLO SE AGREGAN FILAS: un trigger rechaza UPDATE, DELETE y TRUNCATE. received se escribe en la transacción de la recepción; box_changed, al asignar o quitar el box (solo si cambia). vehicles guarda dónde está ahora; esta tabla, cómo llegó ahí.'
+}
+
+Table delivery_notes {
+  id uuid [pk]
+  number varchar [unique, not null, note: 'Número de la guía tal como figura (serie-número), normalizado: sin espacios y en mayúsculas']
+  file_key varchar [note: 'Dónde quedó guardado el archivo (foto o PDF). Nulo si aún no se subió']
+  file_name varchar [note: 'Nombre original del archivo. CHECK: va junto con file_key']
+  file_mime varchar
+  uploaded_by_email varchar [note: 'Quién la registró (correo del login con Google). Nulo hasta que exista el login']
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Guía de remisión. TABLA IMPLEMENTADA (migración AddDeliveryNotes); faltan la subida del archivo, los endpoints y la pantalla. Se registra UNA vez y muchas recepciones apuntan a ella (vehicle_receptions.delivery_note_id); en el sistema antiguo se subía una vez por cada VIN. No se puede borrar una guía que tiene recepciones.'
+}

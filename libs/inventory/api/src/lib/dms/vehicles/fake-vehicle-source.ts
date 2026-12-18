@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DmsVehicle, VehicleSource } from './vehicle-source';
+import { DmsVehicle, VehicleSource } from '../../arrivals/application/vehicle-source';
 
 @Injectable()
 export class FakeVehicleSource implements VehicleSource {

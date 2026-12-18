@@ -1,0 +1,154 @@
+<div class="flex w-full max-w-3xl flex-col gap-4 pb-6">
+  <header>
+    <h1 class="text-2xl font-semibold">{{ copy.title }}</h1>
+    <p class="text-sm text-muted-color">{{ copy.subtitle }}</p>
+  </header>
+
+  @if (done(); as result) {
+    <!-- Listo: se dice qué pasó y se ofrece seguir con otro vehículo -->
+    <section class="flex flex-col gap-4 rounded-xl border border-brand-teal bg-brand-teal/10 p-4" role="status">
+      <p class="flex items-start gap-2 text-base font-semibold">
+        <i class="pi pi-check-circle mt-0.5 text-brand-teal" aria-hidden="true"></i>{{ result.message }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <p-button [label]="copy.another" size="large" (onClick)="reset()" />
+      </div>
+    </section>
+  } @else if (!vehicle()) {
+    <!-- 1. Buscar el vehículo -->
+    <section class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <button type="button" class="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-xl bg-brand-blue px-4 py-3 text-left text-white" (click)="scanning.set(true)">
+        <i class="pi pi-qrcode text-2xl" aria-hidden="true"></i>
+        <span>
+          <span class="block text-lg font-semibold">{{ copy.scanButton }}</span>
+          <span class="block text-sm opacity-90">{{ copy.scanHelp }}</span>
+        </span>
+      </button>
+
+      <!-- Una pistola lectora escribe el VIN y pulsa Enter: también envía este formulario -->
+      <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); search()">
+        <label for="box-vin-query" class="text-sm font-medium">{{ copy.typeLabel }}</label>
+        <div class="flex gap-2">
+          <input
+            id="box-vin-query"
+            class="h-12 min-w-0 flex-1 rounded-lg border border-surface-300 bg-surface-0 px-3 font-mono text-base uppercase placeholder:font-sans placeholder:normal-case dark:border-surface-700 dark:bg-surface-900"
+            type="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            [placeholder]="copy.typePlaceholder"
+            [value]="query()"
+            (input)="query.set($any($event.target).value)"
+          />
+          <p-button type="submit" [label]="searching() ? copy.searching : copy.searchButton" size="large" [disabled]="searching()" />
+        </div>
+      </form>
+
+      @if (notice(); as message) {
+        <p class="text-sm text-muted-color" role="status">{{ message }}</p>
+      }
+      @if (results().length > 0) {
+        <ul class="flex flex-col gap-2">
+          @for (item of results(); track item.id) {
+            <li>
+              <button type="button" class="flex min-h-14 w-full cursor-pointer flex-col items-start rounded-lg border border-surface px-3 py-2 text-left hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="'Elegir ' + item.vin" (click)="pick(item)">
+                <span class="font-mono text-sm">
+                  <span class="text-muted-color">{{ splitVin(item.vin).head }}</span><span class="font-bold">{{ splitVin(item.vin).tail }}</span>
+                </span>
+                <span class="text-xs text-muted-color">{{ item.brand }} {{ item.model }}{{ item.color ? ' · ' + item.color : '' }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  } @else {
+    @let v = vehicle()!;
+    <!-- 2. El vehículo y el box de destino -->
+    <section class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p class="font-mono text-xl">
+            <span class="text-muted-color">{{ splitVin(v.vin).head }}</span><span class="font-bold">{{ splitVin(v.vin).tail }}</span>
+          </p>
+          <p class="text-sm text-muted-color">{{ v.brand }} {{ v.model }}{{ v.color ? ' · ' + v.color : '' }}</p>
+        </div>
+        <button type="button" class="min-h-10 cursor-pointer text-sm font-semibold text-brand-blue hover:underline" (click)="reset()">{{ copy.changeVehicle }}</button>
+      </div>
+      <dl class="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt class="text-xs text-muted-color">{{ copy.location }}</dt>
+          <dd class="font-semibold">{{ locationName() ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-muted-color">{{ copy.currentBox }}</dt>
+          <dd class="font-semibold">{{ currentBoxName() }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="box-destination">
+      <h2 id="box-destination" class="text-base font-semibold">{{ copy.destination }}</h2>
+
+      @if (!v.locationId) {
+        <p-message severity="warn">{{ copy.noLocation }}</p-message>
+      } @else if (loadingBoxes()) {
+        <p class="text-sm text-muted-color" role="status">{{ copy.loadingBoxes }}</p>
+      } @else if (boxesError(); as message) {
+        <p-message severity="error">{{ message }}</p-message>
+        <p-button [label]="copy.retry" severity="secondary" [outlined]="true" styleClass="w-fit" (onClick)="loadBoxes()" />
+      } @else if (availableBoxes().length === 0) {
+        <p-message severity="info">{{ copy.noBoxesInLocation }}</p-message>
+      } @else {
+        <div class="flex flex-wrap gap-2" role="radiogroup" [attr.aria-label]="copy.destination">
+          @for (box of availableBoxes(); track box.id) {
+            @let isCurrent = box.id === v.boxId;
+            @let selected = choice() === box.id;
+            <button
+              type="button"
+              role="radio"
+              class="inline-flex min-h-12 min-w-20 items-center justify-center gap-2 rounded-lg border px-4 text-base disabled:cursor-default"
+              [class]="selected ? 'border-brand-blue bg-brand-blue/10 font-semibold' : isCurrent ? 'border-surface-200 bg-surface-100 text-muted-color dark:border-surface-800 dark:bg-surface-800' : 'cursor-pointer border-surface-300 dark:border-surface-700'"
+              [attr.aria-checked]="selected"
+              [disabled]="isCurrent"
+              (click)="choose(box.id)"
+            >
+              {{ box.name }}
+              @if (isCurrent) {
+                <span class="rounded bg-surface-200 px-1.5 py-0.5 text-[11px] font-semibold uppercase dark:bg-surface-700">{{ copy.current }}</span>
+              }
+            </button>
+          }
+          @if (v.boxId) {
+            <button
+              type="button"
+              role="radio"
+              class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-dashed px-4 text-base"
+              [class]="choice() === null ? 'border-brand-blue bg-brand-blue/10 font-semibold' : 'border-surface-300 dark:border-surface-700'"
+              [attr.aria-checked]="choice() === null"
+              (click)="choose(null)"
+            >
+              {{ copy.noBox }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (error(); as message) {
+        <p-message severity="error">{{ message }}</p-message>
+      }
+      <p-button
+        type="button"
+        size="large"
+        styleClass="w-full sm:w-fit"
+        [label]="saving() ? copy.saving : confirmLabel()"
+        [disabled]="!canConfirm()"
+        (onClick)="confirm()"
+      />
+    </section>
+  }
+</div>
+
+@if (scanning()) {
+  <gx-vin-scanner (scanned)="onScanned($event)" (cancelled)="scanning.set(false)" />
+}

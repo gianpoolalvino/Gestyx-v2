@@ -1,0 +1,764 @@
+<div class="flex min-h-full w-full flex-col gap-4"
+  [class]="step() !== 'done' ? 'min-h-[calc(100%+0.75rem)] -mb-3 sm:min-h-[calc(100%+1.5rem)] sm:-mb-6' : 'pb-6'">
+  <!-- ===== Encabezado ===== -->
+  <header class="flex flex-col gap-1">
+    <button type="button" class="inline-flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm text-muted-color hover:underline" (click)="cancel()">
+      <i class="pi pi-arrow-left text-xs"></i>{{ entry.back }}
+    </button>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 class="text-xl font-semibold sm:text-2xl">{{ entry.title }}</h1>
+        <span class="rounded-full bg-brand-blue/10 px-2.5 py-1 text-xs font-semibold text-brand-blue">{{ entry.stepOf(stepNumber(), 3) }}</span>
+      </div>
+    </div>
+  </header>
+
+  @if (loadError(); as message) {
+    <p-message severity="error">{{ message }}</p-message>
+  }
+
+  <!-- ===== Paso 1: armar la tanda ===== -->
+  @if (step() === 'vehicles') {
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
+      <section class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 lg:col-span-3">
+        <div>
+          <h2 class="text-lg font-semibold">{{ entry.vehiclesTitle }}</h2>
+          <p class="text-sm text-muted-color">{{ entry.vehiclesHelp }}</p>
+        </div>
+
+        @if (openReceptions().length > 0 && items().length === 0 && !openDismissed()) {
+          <div class="flex flex-col gap-2 rounded-xl bg-yellow-50 p-4 dark:bg-yellow-950">
+            <p class="text-sm"><strong>{{ copy.openTitle(openReceptions().length) }}.</strong> {{ copy.openHelp }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <p-button [label]="copy.openLater" severity="secondary" [text]="true" (onClick)="openDismissed.set(true)" />
+              <p-button [label]="copy.openButton" severity="info" [outlined]="true" (onClick)="resumeOpen()" />
+            </div>
+          </div>
+        }
+
+        @if (toast(); as message) {
+          <p-message severity="success" [closable]="true" (onClose)="toast.set(null)">{{ message }}</p-message>
+        }
+
+        <button
+          type="button"
+          class="flex min-h-20 w-full cursor-pointer items-center gap-4 rounded-xl bg-brand-blue p-4 text-left text-white active:opacity-90"
+          (click)="scanning.set(true)"
+        >
+          <span class="flex size-12 shrink-0 items-center justify-center rounded-lg bg-white/20"><i class="pi pi-qrcode text-2xl"></i></span>
+          <span>
+            <span class="block text-lg font-semibold">{{ copy.scanButton }}</span>
+            <span class="block text-sm opacity-90">{{ copy.scanHelp }}</span>
+          </span>
+        </button>
+
+        <!-- Una pistola lectora escribe el VIN y pulsa Enter: también envía este formulario -->
+        <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); search()">
+          <label for="vin-query" class="text-sm font-medium">{{ copy.typeLabel }}</label>
+          <div class="flex gap-2">
+            <input
+              id="vin-query"
+              class="h-12 min-w-0 flex-1 rounded-lg border border-surface-300 bg-surface-0 px-3 font-mono text-base uppercase placeholder:font-sans placeholder:normal-case dark:border-surface-700 dark:bg-surface-900"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              [placeholder]="copy.typePlaceholder"
+              [value]="query()"
+              (input)="query.set($any($event.target).value)"
+            />
+            <p-button type="submit" [label]="copy.searchButton" size="large" [disabled]="searching()" />
+          </div>
+          @if (searchHint(); as hint) {
+            <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ hint }}</p>
+          }
+        </form>
+
+        @if (searching()) {
+          <p class="text-sm text-muted-color" role="status">{{ copy.searching }}</p>
+        } @else if (searched() && results().length === 0) {
+          <p-message severity="info">{{ copy.noResults }}</p-message>
+        }
+
+        <ul class="flex flex-col gap-2">
+          @for (arrival of results(); track arrival.id) {
+            <li class="flex min-h-16 items-center gap-3 rounded-xl border border-surface bg-surface-0 p-3 dark:bg-surface-900">
+              <span class="min-w-0 flex-1">
+                <span class="block font-mono text-sm">
+                  <span class="text-muted-color">{{ splitVin(arrival.vin).head }}</span><span class="text-base font-bold">{{ splitVin(arrival.vin).tail }}</span>
+                </span>
+                <span class="block truncate text-sm">{{ arrival.brand }} {{ arrival.model }} @if (arrival.color) { · {{ arrival.color }} }</span>
+                @if (arrival.status === 'needs_review') {
+                  <span class="mt-1 inline-block rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-semibold text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300">{{ copy.reviewBadge }}</span>
+                }
+              </span>
+              @if (isAdded(arrival)) {
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-brand-teal/10 px-2.5 py-1 text-xs font-semibold text-brand-teal"><i class="pi pi-check text-[10px]"></i>{{ entry.addedBadge }}</span>
+              } @else {
+                <p-button [label]="entry.addButton" icon="pi pi-plus" size="small" (onClick)="add(arrival)" />
+              }
+            </li>
+          }
+        </ul>
+      </section>
+
+      <aside class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 lg:col-span-2 lg:self-start">
+        <h2 class="text-lg font-semibold">{{ entry.queueTitle(items().length) }}</h2>
+        @if (items().length === 0) {
+          <p class="rounded-lg border border-dashed border-surface-300 px-3 py-4 text-center text-sm text-muted-color dark:border-surface-700">
+            {{ entry.queueEmpty }}<br />{{ entry.queueEmptyHint }}
+          </p>
+        }
+        <ul class="flex flex-col gap-2">
+          @for (item of items(); track item.key) {
+            <li class="flex items-center gap-3 rounded-lg border border-surface p-2.5">
+              <span class="min-w-0 flex-1">
+                <span class="block font-mono text-sm">
+                  <span class="text-muted-color">{{ splitVin(item.vin).head }}</span><span class="font-bold">{{ splitVin(item.vin).tail }}</span>
+                </span>
+                <span class="block truncate text-xs text-muted-color">{{ item.label }}</span>
+              </span>
+              @if (item.state === 'saved') {
+                <span class="rounded-full bg-brand-teal/10 px-2 py-0.5 text-xs font-semibold text-brand-teal">{{ entry.stripSaved }}</span>
+              } @else {
+                <button type="button" class="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted-color hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="entry.removeFromBatch + ' ' + item.vin" (click)="removeItem(item.key)">
+                  <i class="pi pi-times text-sm"></i>
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </aside>
+    </div>
+  }
+
+  <!-- ===== Paso 2: datos de cada vehículo ===== -->
+  @if (step() === 'details' && current(); as item) {
+    <!-- La tanda: guardados, el que se está llenando y los pendientes -->
+    <div class="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="list" aria-label="Vehículos de la tanda">
+      @for (other of items(); track other.key) {
+        <button
+          type="button"
+          role="listitem"
+          class="flex min-w-48 shrink-0 items-center gap-3 rounded-xl border p-3 text-left"
+          [class]="other.key === item.key ? 'border-brand-red bg-brand-red/10' : other.state === 'saved' ? 'border-brand-teal/40 bg-brand-teal/5' : 'border-surface bg-surface-0 dark:bg-surface-900 cursor-pointer'"
+          [disabled]="other.state === 'saved'"
+          [attr.aria-current]="other.key === item.key ? 'true' : null"
+          (click)="select(other.key)"
+        >
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+            [class]="other.state === 'saved' ? 'bg-brand-teal text-white' : other.key === item.key ? 'bg-brand-red text-white' : 'bg-brand-blue/10 text-brand-blue'"
+          >
+            @if (other.state === 'saved') {
+              <i class="pi pi-check text-xs"></i>
+            } @else {
+              {{ $index + 1 }}
+            }
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate font-mono text-xs">{{ other.vin }}</span>
+            <span class="block truncate text-xs text-muted-color">{{ other.label }}</span>
+          </span>
+          <span class="shrink-0 text-xs font-semibold" [class]="other.state === 'saved' ? 'text-brand-teal' : other.key === item.key ? 'text-brand-red' : 'text-muted-color'">
+            {{ other.state === 'saved' ? entry.stripSaved : other.key === item.key ? entry.stripCurrent : entry.stripPending }}
+          </span>
+        </button>
+      }
+    </div>
+
+    @if (reviewLength(); as length) {
+      <p-message severity="warn">{{ copy.lengthWarning(length) }}</p-message>
+    }
+    @if (warehouseMissing()) {
+      <p-message severity="error">{{ copy.warehouseMissing(warehouseCode()) }}</p-message>
+      <ng-container [ngTemplateOutlet]="stuckActions" />
+    }
+    @if (detailsError(); as message) {
+      <p-message severity="error">{{ message }}</p-message>
+    }
+    @if (saveHint(); as hint) {
+      <p-message severity="info">{{ hint }}</p-message>
+      @if (!draft()?.locationId && locations().length === 0) {
+        <ng-container [ngTemplateOutlet]="stuckActions" />
+      } @else if (savedItems().length > 0) {
+        <p class="-mt-2 text-sm text-muted-color">{{ entry.hintSkipToConfirm }}</p>
+      }
+    }
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
+      <!-- Izquierda: el vehículo y dónde se deja -->
+      <div class="flex flex-col gap-4 lg:col-span-2">
+        <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold uppercase text-muted-color">{{ entry.vehicleCard }}</h2>
+            <button type="button" class="cursor-pointer text-xs text-red-600 hover:underline dark:text-red-400" (click)="removeItem(item.key)">{{ entry.removeFromBatch }}</button>
+          </div>
+          <p class="font-mono text-lg">
+            <span class="text-muted-color">{{ splitVin(item.vin).head }}</span><span class="font-bold">{{ splitVin(item.vin).tail }}</span>
+          </p>
+          @if (item.arrival; as arrival) {
+            <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-brand-blue/5 p-3 text-sm">
+              <div><dt class="text-xs uppercase text-muted-color">{{ entry.brand }}</dt><dd class="font-semibold">{{ arrival.brand ?? '—' }}</dd></div>
+              <div><dt class="text-xs uppercase text-muted-color">{{ entry.yearColor }}</dt><dd>{{ arrival.modelYear ?? '—' }} · {{ arrival.color ?? '—' }}</dd></div>
+              <div class="col-span-2"><dt class="text-xs uppercase text-muted-color">{{ entry.model }}</dt><dd class="font-semibold">{{ arrival.model ?? '—' }}</dd></div>
+              <div><dt class="text-xs uppercase text-muted-color">Placa</dt><dd class="font-mono">{{ arrival.plate ?? '—' }}</dd></div>
+              <div><dt class="text-xs uppercase text-muted-color">{{ entry.warehouse }}</dt><dd class="font-semibold">{{ warehouseName() || '—' }}</dd></div>
+            </dl>
+          }
+        </section>
+
+        <section class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+          <h2 class="text-lg font-semibold">{{ entry.placeCard }}</h2>
+
+          <div class="flex flex-col gap-1">
+            <label for="location" class="text-sm font-medium">{{ copy.locationLabel }}</label>
+            <select
+              id="location"
+              class="h-12 w-full rounded-lg border border-surface-300 bg-surface-0 px-3 text-base dark:border-surface-700 dark:bg-surface-900"
+              [disabled]="warehouseMissing()"
+              [value]="item.draft.locationId"
+              (change)="setLocation($any($event.target).value)"
+            >
+              <option value="">{{ copy.locationPlaceholder }}</option>
+              @for (location of locations(); track location.id) {
+                <option [value]="location.id" [selected]="location.id === item.draft.locationId">{{ location.name }}</option>
+              }
+            </select>
+            @if (!warehouseMissing() && locations().length === 0) {
+              <p class="text-sm text-muted-color">{{ copy.noLocations }}</p>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-1">
+            <label for="box" class="text-sm font-medium">{{ copy.boxLabel }}</label>
+            <select
+              id="box"
+              class="h-12 w-full rounded-lg border border-surface-300 bg-surface-0 px-3 text-base dark:border-surface-700 dark:bg-surface-900"
+              [disabled]="!item.draft.locationId || boxes().length === 0"
+              [value]="item.draft.boxId"
+              (change)="patchDraft({ boxId: $any($event.target).value })"
+            >
+              <option value="">{{ copy.boxPlaceholder }}</option>
+              @for (box of boxes(); track box.id) {
+                <option [value]="box.id" [selected]="box.id === item.draft.boxId">{{ box.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <label for="mileage" class="text-sm font-medium">{{ copy.mileageLabel }}</label>
+            <div class="relative">
+              <input
+                id="mileage"
+                class="h-12 w-full rounded-lg border bg-surface-0 px-3 pr-10 text-base dark:bg-surface-900"
+                [class]="mileageInvalid() ? 'border-red-500' : 'border-surface-300 dark:border-surface-700'"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                placeholder="0"
+                [value]="item.draft.mileage"
+                (input)="patchDraft({ mileage: $any($event.target).value })"
+              />
+              <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-color">km</span>
+            </div>
+            @if (mileageInvalid()) {
+              <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ copy.mileageHelp }}</p>
+            }
+          </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Derecha: pestañas Checklist, Fotos y Observaciones -->
+      <section id="entry-tabs" class="flex scroll-mt-24 flex-col rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 lg:col-span-3">
+        <div class="flex items-center gap-1 overflow-x-auto border-b border-surface px-3 pt-2" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="-mb-px min-h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 text-sm font-semibold"
+            [class]="tab() === 'checklist' ? 'border-brand-red text-brand-red' : 'border-transparent text-muted-color'"
+            [attr.aria-selected]="tab() === 'checklist'"
+            (click)="tab.set('checklist')"
+          >
+            {{ entry.tabChecklist }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="-mb-px min-h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 text-sm font-semibold"
+            [class]="tab() === 'photos' ? 'border-brand-red text-brand-red' : 'border-transparent text-muted-color'"
+            [attr.aria-selected]="tab() === 'photos'"
+            (click)="tab.set('photos')"
+          >
+            {{ entry.tabPhotos }} ({{ entry.photoCount(photoCount(), photoSlots.length) }})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="-mb-px min-h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 text-sm font-semibold"
+            [class]="tab() === 'notes' ? 'border-brand-red text-brand-red' : 'border-transparent text-muted-color'"
+            [attr.aria-selected]="tab() === 'notes'"
+            (click)="tab.set('notes')"
+          >
+            {{ entry.tabNotes }}
+          </button>
+        </div>
+
+        @if (tab() === 'checklist') {
+          <div class="flex flex-col gap-5 p-4" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm text-muted-color" aria-live="polite">{{ entry.checklistSummary(answered(), checklistTotal) }}</p>
+              <div class="flex items-center gap-1">
+                <button type="button" class="min-h-10 cursor-pointer rounded-lg border border-brand-teal px-3 text-sm font-semibold text-brand-teal" (click)="markAllArrived()">✓ {{ entry.allArrived }}</button>
+                <button type="button" class="min-h-10 cursor-pointer rounded-lg px-3 text-sm font-semibold text-brand-blue" (click)="clearChecklist()">{{ entry.clearAll }}</button>
+              </div>
+            </div>
+
+            @for (group of checklistGroups; track group.key; let first = $first) {
+              <fieldset class="flex flex-col gap-2">
+                <legend class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-color">{{ group.label }}</legend>
+                <div class="flex flex-wrap gap-2">
+                  @if (first) {
+                    <!-- «Llaves» lleva cantidad de copias en vez de marcar -->
+                    <div
+                      class="inline-flex min-h-11 items-center gap-2 rounded-full border px-3"
+                      [class]="item.draft.checklist.keyCopies.trim() !== '' && !keyCopiesInvalid() && item.draft.checklist.keyCopies.trim() !== '0' ? 'border-brand-teal bg-brand-teal/10' : 'border-surface-300 dark:border-surface-700'"
+                    >
+                      <label for="key-copies" class="text-sm">{{ entry.keysLabel }}</label>
+                      <input
+                        id="key-copies"
+                        class="h-8 w-14 rounded-md border bg-surface-0 px-2 text-center text-sm dark:bg-surface-900"
+                        [class]="keyCopiesInvalid() ? 'border-red-500' : 'border-surface-300 dark:border-surface-700'"
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        placeholder="0"
+                        [value]="item.draft.checklist.keyCopies"
+                        (input)="patchChecklist({ keyCopies: $any($event.target).value })"
+                      />
+                      <span class="text-xs text-muted-color">{{ entry.keysCopies }}</span>
+                    </div>
+                  }
+                  @for (check of group.items; track check.key) {
+                    @let on = item.draft.checklist.items[check.key] === true;
+                    <button
+                      type="button"
+                      role="checkbox"
+                      class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm"
+                      [class]="on ? 'border-brand-teal bg-brand-teal/10 font-semibold' : 'border-surface-300 dark:border-surface-700'"
+                      [attr.aria-checked]="on"
+                      (click)="toggleCheck(check.key)"
+                    >
+                      <span class="flex size-5 shrink-0 items-center justify-center rounded border" [class]="on ? 'border-brand-teal bg-brand-teal text-white' : 'border-surface-400'">
+                        @if (on) {
+                          <i class="pi pi-check text-[10px]"></i>
+                        }
+                      </span>
+                      {{ check.label }}
+                    </button>
+                  }
+                </div>
+              </fieldset>
+            }
+            @if (keyCopiesInvalid()) {
+              <p class="-mt-3 text-sm text-red-600 dark:text-red-400" role="alert">{{ entry.keysCopiesInvalid }}</p>
+            }
+
+            <div class="flex flex-col gap-1">
+              <label for="other-accessories" class="text-xs font-semibold uppercase text-muted-color">{{ entry.otherAccessories }}</label>
+              <input
+                id="other-accessories"
+                class="h-12 w-full rounded-lg border border-surface-300 bg-surface-0 px-3 text-base dark:border-surface-700 dark:bg-surface-900"
+                type="text"
+                autocomplete="off"
+                maxlength="300"
+                [placeholder]="entry.otherAccessoriesPlaceholder"
+                [value]="item.draft.checklist.otherAccessories"
+                (input)="patchChecklist({ otherAccessories: $any($event.target).value })"
+              />
+            </div>
+          </div>
+        } @else if (tab() === 'photos') {
+          <div class="flex flex-col gap-4 p-4" role="tabpanel">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm text-muted-color" aria-live="polite">{{ entry.photosSummary(photoCount(), photoSlots.length) }}</p>
+              <div class="flex items-center gap-1">
+                <label class="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-surface-300 px-3 text-sm font-semibold dark:border-surface-700">
+                  {{ entry.uploadMany }}
+                  <input type="file" class="sr-only" accept="image/*" multiple [attr.aria-label]="entry.uploadMany" (change)="addPhotos($any($event.target).files); $any($event.target).value = ''" />
+                </label>
+                <button type="button" class="min-h-10 cursor-pointer rounded-lg px-3 text-sm font-semibold text-brand-blue" (click)="clearPhotos()">{{ entry.clearAll }}</button>
+              </div>
+            </div>
+            <p-message severity="info">{{ entry.photosNotSaved }}</p-message>
+
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+              @for (slot of photoSlots; track slot.key) {
+                @let photo = item.draft.photos[slot.key];
+                <div class="relative min-w-0">
+                  <!-- En el celular abre la cámara trasera -->
+                  <label
+                    class="flex aspect-[4/3] min-w-0 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border-2 border-dashed p-2 text-center"
+                    [class]="photo ? 'border-brand-teal/60' : 'border-surface-300 dark:border-surface-700'"
+                  >
+                    @if (photo) {
+                      <img class="size-full rounded-lg object-cover" [src]="photo.url" [alt]="slot.label" />
+                    } @else {
+                      @if (slot.key === 'front' || slot.key === 'rear') {
+                        <svg viewBox="0 0 64 40" class="h-10 w-16 text-muted-color" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M14 18l4-9h28l4 9"/><rect x="8" y="18" width="48" height="12" rx="3"/><circle cx="18" cy="34" r="4"/><circle cx="46" cy="34" r="4"/></svg>
+                      } @else {
+                        <svg viewBox="0 0 64 40" class="h-10 w-16 text-muted-color" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 30v-7l9-2 8-9h22l10 9 6 2v7z"/><circle cx="18" cy="31" r="4.5"/><circle cx="46" cy="31" r="4.5"/></svg>
+                      }
+                      <span class="text-sm font-semibold">{{ slot.label }}</span>
+                      <span class="text-xs font-semibold text-brand-blue">{{ entry.photoTakeOrUpload }}</span>
+                    }
+                    <input type="file" class="sr-only" accept="image/*" capture="environment" [attr.aria-label]="slot.label" (change)="setPhoto(slot.key, $any($event.target).files?.[0]); $any($event.target).value = ''" />
+                  </label>
+                  @if (photo) {
+                    <span class="pointer-events-none absolute inset-x-0 bottom-0 truncate rounded-b-xl bg-black/50 px-2 py-1 text-xs font-semibold text-white">{{ slot.label }} · {{ entry.photoChange }}</span>
+                    <button type="button" class="absolute right-1.5 top-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white" [attr.aria-label]="entry.photoRemove + ': ' + slot.label" (click)="removePhoto(slot.key)">
+                      <i class="pi pi-trash text-xs"></i>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="flex flex-col gap-3 rounded-xl border border-surface p-3">
+              <div class="flex flex-wrap items-center gap-3">
+                <i class="pi pi-camera text-lg text-muted-color"></i>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold">{{ entry.detailTitle(item.draft.detailPhotos.length) }}</p>
+                  <p class="text-xs text-muted-color">{{ entry.detailHelp }}</p>
+                </div>
+                <label class="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-surface-300 px-3 text-sm font-semibold dark:border-surface-700">
+                  {{ entry.detailAdd }}
+                  <input type="file" class="sr-only" accept="image/*" capture="environment" [attr.aria-label]="entry.detailAdd" (change)="addDetailPhoto($any($event.target).files?.[0]); $any($event.target).value = ''" />
+                </label>
+              </div>
+              @if (item.draft.detailPhotos.length > 0) {
+                <ul class="flex flex-wrap gap-2">
+                  @for (detail of item.draft.detailPhotos; track detail.url; let i = $index) {
+                    <li class="relative">
+                      <img class="size-20 rounded-lg object-cover" [src]="detail.url" [alt]="detail.name" />
+                      <button type="button" class="absolute right-1 top-1 flex size-7 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white" [attr.aria-label]="entry.detailRemove" (click)="removeDetailPhoto(i)">
+                        <i class="pi pi-times text-[10px]"></i>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="flex flex-col gap-2 p-4" role="tabpanel">
+            <label for="notes" class="text-sm font-medium">{{ copy.notesLabel }}</label>
+            <textarea
+              id="notes"
+              class="min-h-40 w-full rounded-lg border border-surface-300 bg-surface-0 p-3 text-base dark:border-surface-700 dark:bg-surface-900"
+              [placeholder]="copy.notesPlaceholder"
+              maxlength="1000"
+              [value]="item.draft.notes"
+              (input)="patchDraft({ notes: $any($event.target).value })"
+            ></textarea>
+            <p class="text-xs text-muted-color">{{ entry.notesHelp }}</p>
+          </div>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- ===== Paso 3: la guía y cerrar ===== -->
+  @if (step() === 'confirm') {
+    @if (closeError(); as message) {
+      <p-message severity="error">{{ message }}</p-message>
+    }
+    @if (pendingCount() > 0) {
+      <p-message severity="warn">{{ entry.pendingLeft(pendingCount()) }}</p-message>
+    }
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
+      <!-- La tanda: lo que se recibió -->
+      <section class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 lg:col-span-2 lg:self-start">
+        <div>
+          <h2 class="text-lg font-semibold">{{ entry.confirmTitle }}</h2>
+          <p class="text-sm text-muted-color">{{ entry.confirmHelp }}</p>
+        </div>
+        @if (savedItems().length === 0) {
+          <p class="text-sm text-muted-color">{{ entry.confirmEmpty }}</p>
+        }
+        <ul class="flex flex-col gap-2">
+          @for (item of savedItems(); track item.key) {
+            <li class="flex flex-col gap-1 rounded-lg border border-surface p-3">
+              <span class="flex items-center justify-between gap-2">
+                <span class="font-mono text-sm">
+                  <span class="text-muted-color">{{ splitVin(item.vin).head }}</span><span class="text-base font-bold">{{ splitVin(item.vin).tail }}</span>
+                </span>
+                @if (guideFile() && !guideReading()) {
+                  <span
+                    class="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
+                    [class]="inGuide(item.vin) ? 'bg-brand-teal/10 text-brand-teal' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300'"
+                  >
+                    {{ inGuide(item.vin) ? entry.inGuide : entry.notInGuide }}
+                  </span>
+                }
+              </span>
+              <span class="truncate text-sm">{{ item.label }}@if (item.place) { <span class="text-muted-color"> · {{ item.place }}</span> }</span>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <!-- La guía de la tanda -->
+      <section class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 lg:col-span-3">
+        <div>
+          <h2 class="text-lg font-semibold">{{ entry.guideCardTitle }}</h2>
+          <p class="text-sm text-muted-color">{{ entry.guideCardHelp }}</p>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="flex flex-col gap-1">
+            <label for="guide-number" class="text-sm font-medium">{{ copy.guideNumberLabel }}</label>
+            <input
+              id="guide-number"
+              class="h-12 w-full rounded-lg border border-surface-300 bg-surface-0 px-3 font-mono text-base uppercase dark:border-surface-700 dark:bg-surface-900"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="60"
+              [placeholder]="copy.guideNumberPlaceholder"
+              [value]="guideNumber()"
+              (input)="guideNumber.set($any($event.target).value)"
+              (blur)="normalizeGuideNumber()"
+            />
+          </div>
+          <!-- La cámara del celular se abre con este mismo botón: acepta fotos y PDF -->
+          <label class="flex min-h-12 cursor-pointer items-center justify-center gap-2 self-end rounded-lg border-2 border-dashed border-surface-300 px-4 text-base font-semibold dark:border-surface-600">
+            <i class="pi pi-camera"></i>
+            {{ guideFile() ? copy.guideFileChange : copy.guideFileButton }}
+            <input type="file" class="sr-only" accept="image/*,application/pdf" (change)="onGuideFile($any($event.target).files?.[0])" />
+          </label>
+        </div>
+
+        @if (guideFile(); as file) {
+          <div class="flex items-center justify-between gap-2 text-sm">
+            <span class="min-w-0 truncate text-muted-color">{{ file.name }}</span>
+            <button type="button" class="min-h-10 shrink-0 cursor-pointer text-sm text-muted-color hover:underline" (click)="removeGuideFile()">{{ entry.guideRemoveFile }}</button>
+          </div>
+          @if (file.isPdf) {
+            <iframe class="h-80 w-full rounded-lg border border-surface lg:h-96" [src]="guideSafeUrl()" [title]="file.name"></iframe>
+          } @else {
+            <img class="max-h-80 w-full rounded-lg border border-surface object-contain lg:max-h-96" [src]="file.url" [alt]="file.name" />
+          }
+
+          <!-- Los VIN que trae la guía, contra los de la tanda -->
+          <div class="flex flex-col gap-3 rounded-xl border border-surface p-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-semibold">{{ entry.guideVinsTitle }}</h3>
+              @if (!guideReading()) {
+                <span
+                  class="rounded-full px-2.5 py-1 text-xs font-semibold"
+                  [class]="comparison().ok ? 'bg-brand-teal/10 text-brand-teal' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-300'"
+                >
+                  {{ entry.guideCount(comparison().matched.length, batchVins().length) }}
+                </span>
+              }
+            </div>
+
+            @if (guideReading()) {
+              <div role="status" class="flex flex-col gap-1">
+                <p class="text-sm">{{ entry.guideReading(Math.round(guideProgress() * 100)) }}</p>
+                <div class="h-2 overflow-hidden rounded-full bg-surface-200 dark:bg-surface-700">
+                  <div class="h-full bg-brand-blue transition-all" [style.width.%]="guideProgress() * 100"></div>
+                </div>
+              </div>
+            } @else {
+              @if (guideReadNote(); as note) {
+                <p-message severity="info">{{ note }}</p-message>
+              }
+
+              <ul class="flex flex-col gap-2">
+                @for (vin of guideVins(); track vin) {
+                  @let known = !comparison().extra.includes(vin);
+                  <li class="flex items-center gap-2 rounded-lg border p-2" [class]="known ? 'border-brand-teal/40' : 'border-yellow-400'">
+                    <i class="pi" [class]="known ? 'pi-check-circle text-brand-teal' : 'pi-exclamation-triangle text-yellow-600'"></i>
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-mono text-sm">{{ vin }}</span>
+                      <span class="block text-xs" [class]="known ? 'text-brand-teal' : 'text-yellow-700 dark:text-yellow-400'">{{ known ? entry.guideVinOk : entry.guideVinExtra }}</span>
+                    </span>
+                    @for (suggestion of suggestions(); track suggestion.read) {
+                      @if (suggestion.read === vin) {
+                        <p-button [label]="entry.guideSuggest(suggestion.expected)" size="small" severity="secondary" [outlined]="true" (onClick)="useSuggestion(suggestion)" />
+                      }
+                    }
+                    <button type="button" class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-color hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="entry.guideVinRemove + ' ' + vin" (click)="removeGuideVin(vin)">
+                      <i class="pi pi-times text-sm"></i>
+                    </button>
+                  </li>
+                }
+                @for (vin of comparison().missing; track vin) {
+                  <li class="flex items-center gap-2 rounded-lg border border-dashed border-yellow-400 p-2">
+                    <i class="pi pi-question-circle text-yellow-600"></i>
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-mono text-sm">{{ vin }}</span>
+                      <span class="block text-xs text-yellow-700 dark:text-yellow-400">{{ entry.guideVinMissing }}</span>
+                    </span>
+                  </li>
+                }
+              </ul>
+
+              <form class="flex flex-col gap-1" (submit)="$event.preventDefault(); addGuideVin()">
+                <label for="guide-vin" class="text-sm font-medium">{{ entry.guideVinInputLabel }}</label>
+                <div class="flex gap-2">
+                  <input
+                    id="guide-vin"
+                    class="h-12 min-w-0 flex-1 rounded-lg border border-surface-300 bg-surface-0 px-3 font-mono text-base uppercase dark:border-surface-700 dark:bg-surface-900"
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    [placeholder]="copy.typePlaceholder"
+                    [value]="guideVinInput()"
+                    (input)="guideVinInput.set($any($event.target).value)"
+                  />
+                  <p-button type="submit" [label]="entry.guideVinAdd" size="large" severity="secondary" [outlined]="true" />
+                </div>
+                @if (guideVinHint(); as hint) {
+                  <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ hint }}</p>
+                }
+              </form>
+
+              @if (comparison().ok) {
+                <p-message severity="success">{{ entry.guideMatchOk }}</p-message>
+              } @else if (batchVins().length > 0) {
+                <p-message severity="warn">
+                  <span class="flex flex-col gap-1">
+                    <strong>{{ entry.guideMismatchTitle }}</strong>
+                    @if (comparison().extra.length > 0) {
+                      <span>{{ entry.guideMismatchExtra(comparison().extra.length) }}</span>
+                    }
+                    @if (comparison().missing.length > 0) {
+                      <span>{{ entry.guideMismatchMissing(comparison().missing.length) }}</span>
+                    }
+                  </span>
+                </p-message>
+              }
+            }
+          </div>
+        } @else if (guideNumber().trim() && savedItems().length > 0) {
+          <p class="text-sm text-muted-color">{{ entry.guideAppliesTo(savedItems().length) }}</p>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- ===== Listo ===== -->
+  @if (step() === 'done') {
+    <section class="flex flex-col items-center gap-3 rounded-xl border border-surface bg-surface-0 p-8 text-center dark:bg-surface-900">
+      <span class="flex size-16 items-center justify-center rounded-full bg-brand-teal/10 text-brand-teal"><i class="pi pi-check text-3xl"></i></span>
+      <h2 class="text-xl font-semibold">{{ copy.doneTitle }}</h2>
+      <p class="text-muted-color">{{ copy.doneText(closedCount()) }}</p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <p-button [label]="copy.newEntry" size="large" (onClick)="newEntry()" />
+        <p-button [label]="entry.backToList" size="large" severity="secondary" [outlined]="true" (onClick)="backToList()" />
+      </div>
+    </section>
+  }
+
+  <!-- Celular y tableta: las acciones quedan fijas abajo -->
+  @if (step() !== 'done') {
+    <div class="sticky -bottom-3 z-10 -mx-3 sm:-bottom-6 mt-2 flex flex-wrap-reverse gap-2 [&>p-button]:flex-1 [&>p-button:last-child]:basis-full sm:[&>p-button]:flex-none sm:[&>p-button:last-child]:basis-auto border-t border-surface bg-surface-0 px-3 py-3 dark:bg-surface-900 sm:-mx-6 sm:flex-nowrap sm:justify-end sm:px-6 lg:hidden">
+      <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ size: 'large' }" />
+    </div>
+  }
+
+  <!-- En PC: barra al pie con el estado a la izquierda y los botones a la derecha -->
+  @if (step() !== 'done') {
+    <div class="sticky -bottom-3 z-10 -mx-3 mt-auto hidden items-center justify-between gap-3 border-t border-surface bg-surface-0 px-3 py-3 dark:bg-surface-900 sm:-bottom-6 sm:-mx-6 sm:px-6 lg:flex">
+      @switch (step()) {
+        @case ('details') {
+          <div class="flex min-w-0 items-center gap-4">
+            <button type="button" class="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline" (click)="goBack()">
+              <i class="pi pi-arrow-left text-xs"></i>{{ backLabel() }}
+            </button>
+            <span class="truncate text-sm text-muted-color">{{ footerStatus() }}</span>
+            @if (savedItems().length > 0) {
+              <button type="button" class="shrink-0 cursor-pointer text-sm text-muted-color underline" (click)="goToConfirm()">{{ entry.continueSaved }}</button>
+            }
+          </div>
+          <div class="flex items-center gap-2">
+            @if (!isLastTab()) {
+              <p-button [label]="saving() ? entry.saving : entry.saveOnly" severity="contrast" [outlined]="true" [disabled]="!canSave()" (onClick)="save()" />
+            }
+            <p-button [label]="primaryLabel()" icon="pi pi-arrow-right" iconPos="right" [disabled]="primaryDisabled()" (onClick)="primaryAction()" />
+          </div>
+        }
+        @case ('vehicles') {
+          <span class="text-sm text-muted-color">{{ items().length === 0 && pendingCount() === 0 ? entry.needOneVehicle : entry.vehiclesReady(items().length) }}</span>
+          <div class="flex items-center gap-2">
+            <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ size: undefined }" />
+          </div>
+        }
+        @default {
+          <span></span>
+          <div class="flex items-center gap-2">
+            <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ size: undefined }" />
+          </div>
+        }
+      }
+    </div>
+  }
+</div>
+
+<!-- Los botones de cada paso: arriba a la derecha en PC, abajo en celular -->
+<!-- Salidas cuando un vehículo no se puede guardar: nadie se queda atascado -->
+<ng-template #stuckActions>
+  <div class="flex flex-wrap gap-2">
+    <p-button [label]="entry.removeThisVehicle" severity="secondary" [outlined]="true" (onClick)="removeItem(current()?.key ?? '')" />
+    @if (savedItems().length > 0) {
+      <p-button [label]="entry.continueSaved" severity="secondary" [outlined]="true" (onClick)="goToConfirm()" />
+    }
+  </div>
+</ng-template>
+
+<ng-template #actions let-size="size">
+  @switch (step()) {
+    @case ('vehicles') {
+      <p-button [label]="entry.cancel" severity="secondary" [outlined]="true" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="cancel()" />
+      @if (pendingCount() > 0) {
+        <p-button [label]="entry.continueButton(pendingCount())" icon="pi pi-arrow-right" iconPos="right" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="goToDetails()" />
+      } @else if (items().length > 0) {
+        <p-button [label]="entry.continueSaved" icon="pi pi-arrow-right" iconPos="right" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="goToDetails()" />
+      } @else {
+        <p-button [label]="entry.continueEmpty" icon="pi pi-arrow-right" iconPos="right" [size]="size" [styleClass]="size ? 'w-full' : ''" [disabled]="true" />
+      }
+    }
+    @case ('details') {
+      <p-button [label]="entry.backToVehicles" severity="secondary" [outlined]="true" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="backToVehicles()" />
+      @if (savedItems().length > 0) {
+        <p-button [label]="entry.continueSaved" severity="secondary" [outlined]="true" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="goToConfirm()" />
+      }
+      <!-- Arriba a la derecha (PC): guarda directo. Abajo (celular y tableta): sigue el recorrido de las pestañas. -->
+      @if (size) {
+        <p-button [label]="primaryLabel()" icon="pi pi-arrow-right" iconPos="right" [size]="size" [styleClass]="'w-full'" [disabled]="primaryDisabled()" (onClick)="primaryAction()" />
+      } @else {
+        <p-button
+          [label]="saving() ? entry.saving : isLastPending() ? entry.saveFinish : entry.saveNext(position().position, position().total)"
+          icon="pi pi-arrow-right"
+          iconPos="right"
+          [disabled]="!canSave()"
+          (onClick)="save()"
+        />
+      }
+    }
+    @case ('confirm') {
+      <p-button [label]="entry.addAnother" severity="secondary" [outlined]="true" [size]="size" [styleClass]="size ? 'w-full' : ''" (onClick)="step.set('vehicles')" />
+      <p-button [label]="closing() ? copy.closing : entry.closeButton" [size]="size" [styleClass]="size ? 'w-full' : ''" [disabled]="!canClose()" (onClick)="closeRegistration()" />
+    }
+  }
+</ng-template>
+
+@if (scanning()) {
+  <gx-vin-scanner (scanned)="onScanned($event)" (cancelled)="scanning.set(false)" />
+}

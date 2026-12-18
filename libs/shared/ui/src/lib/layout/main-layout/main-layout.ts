@@ -5,7 +5,8 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 export interface NavChild {
   label: string;
-  route: string;
+  /** Sin ruta = todavía no existe: se muestra en gris con «Pronto» y no se puede abrir. */
+  route?: string;
 }
 
 export interface NavItem {

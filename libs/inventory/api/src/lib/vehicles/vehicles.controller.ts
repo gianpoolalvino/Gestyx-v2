@@ -1,6 +1,6 @@
 import { Body, Controller, DefaultValuePipe, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
-import { ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { Vehicle } from '@gestyx/contracts-inventory';
+import { ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import type { Vehicle, VehicleEvent } from '@gestyx/contracts-inventory';
 import { AssignBoxDto } from './dto/assign-box.dto';
 import { VehiclesService } from './vehicles.service';
 
@@ -39,6 +39,13 @@ export class VehiclesController {
     @Patch(':id/box')
     @ApiParam({ name: 'id', description: 'Id del vehículo en Gestyx (UUID)', format: 'uuid' })
     async assignBox(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: AssignBoxDto): Promise<Vehicle> {
-        return this.vehiclesService.assignBox(id, dto.boxId);
+        return this.vehiclesService.assignBox(id, dto.boxId, dto.actorEmail ?? null);
+    }
+
+    @Get(':id/events')
+    @ApiParam({ name: 'id', description: 'Id del vehículo en Gestyx (UUID)', format: 'uuid' })
+    @ApiOperation({ summary: 'Diario (trazabilidad) del vehículo, del más reciente al más antiguo' })
+    async findEvents(@Param('id', new ParseUUIDPipe()) id: string): Promise<VehicleEvent[]> {
+        return this.vehiclesService.findEvents(id);
     }
 }

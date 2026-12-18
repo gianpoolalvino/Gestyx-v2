@@ -125,7 +125,7 @@ export class WarehousesPage implements OnInit {
   /** Última ejecución terminada de bodegas/ubicaciones: alimenta la etiqueta «Sincronizado · 12 min». */
   readonly lastSync = computed(() => {
     const runs = this.latestSyncs()
-      .filter((r) => r.resource !== 'vehicles' && r.finishedAt)
+      .filter((r) => r.resource !== 'vehicle-arrivals' && r.finishedAt)
       .sort((a, b) => (b.finishedAt as string).localeCompare(a.finishedAt as string));
     return runs[0] ?? null;
   });
@@ -313,7 +313,7 @@ export class WarehousesPage implements OnInit {
 
   /** Nombre legible de lo que se sincronizó. */
   resourceLabel(resource: string): string {
-    return { warehouses: 'Bodegas', locations: 'Ubicaciones', vehicles: 'Vehículos' }[resource] ?? resource;
+    return { warehouses: 'Bodegas', locations: 'Ubicaciones', 'vehicle-arrivals': 'Llegadas de vehículos' }[resource] ?? resource;
   }
 
   clearSuccess(): void {

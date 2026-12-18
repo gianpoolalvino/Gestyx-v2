@@ -1,0 +1,309 @@
+// PROPUESTA COMPLETA del rediseño del flujo de VIN (2026-12-17). NO IMPLEMENTADA. Se hará por partes.
+// Es el mapa de lo que viene DESPUÉS de los arrivals. Para pegarla en dbdiagram.io hay que añadir también el bloque
+// dms_vehicle_arrivals de database.dbml, porque vehicle_intakes lo referencia.
+// Pendiente de ajustar según lo hablado: models y colors se identifican por NOMBRE (el código del DMS es opcional).
+// Las tablas warehouses, locations, boxes y sync_runs de este archivo son copias de las de database.dbml.
+
+
+Table warehouses {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  dms_id varchar [unique, not null, note: 'Código en el DMS (columna bodega). Texto aunque en el DMS sea número']
+  name varchar [not null, note: 'Columna descripcion del DMS']
+  is_active boolean [not null, default: true, note: 'El DMS no aporta este dato']
+  synced_at timestamptz [note: 'Última sincronización con el DMS']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Bodegas de vehículos sincronizadas desde el DMS. Solo lectura en Gestyx.'
+}
+
+Table locations {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  warehouse_id uuid [not null, ref: > warehouses.id, note: 'Bodega a la que pertenece']
+  dms_code varchar [not null, note: 'Columna ubicacion del DMS. Único dentro de su bodega']
+  name varchar [not null, note: 'Columna descripcion del DMS']
+  is_active boolean [not null, default: true, note: 'El DMS no aporta este dato']
+  synced_at timestamptz [note: 'Última sincronización con el DMS']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (warehouse_id, dms_code) [unique]
+  }
+
+  Note: 'Ubicaciones dentro de una bodega, sincronizadas desde el DMS. Solo lectura en Gestyx.'
+}
+
+Table boxes {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  location_id uuid [not null, ref: > locations.id, note: 'Ubicación a la que pertenece']
+  name varchar [not null, note: 'Único dentro de su ubicación']
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (location_id, name) [unique]
+  }
+
+  Note: 'Lugar interno de una ubicación. Solo de Gestyx: no existe en el DMS ni lo toca la sincronización.'
+}
+
+// =====================================================================================
+// PROPUESTA (2026-12-17) — NO IMPLEMENTADA, POR CONFIRMAR
+// Rediseño del flujo de VIN a partir de la base legacy (logistica_peru / logistica_colombia).
+// Flujo: DMS → dms_vehicle_arrivals (buzón) → registro de ingreso → vehicles + vehicle_events.
+// La definición ACTUAL (implementada) de `vehicles` está comentada más abajo; sigue siendo la vigente
+// hasta que exista la migración. Regla de equipo: no se sube la migración sin actualizar base-de-datos.md.
+// Decisiones abiertas: ver el final de este archivo.
+// =====================================================================================
+
+TableGroup vehicle_catalog {
+  brands
+  families
+  models
+  colors
+}
+
+TableGroup vehicle_intake_flow {
+  dms_vehicle_arrivals
+  vehicle_intakes
+  vehicle_intake_images
+  vehicles
+  vehicle_events
+}
+
+TableGroup vehicle_commercial {
+  vehicle_sales
+  customers
+  vehicle_registrations
+}
+
+Table brands {
+  id uuid [pk]
+  dms_code varchar [unique, not null, note: 'Legacy: codigoMarca']
+  name varchar [not null]
+  is_active boolean [not null, default: true]
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Reemplaza el texto marca/codigoMarca repetido en cada fila de vin.'
+}
+
+Table families {
+  id uuid [pk]
+  brand_id uuid [not null, ref: > brands.id]
+  dms_code varchar [not null, note: 'Legacy: codigoFamilia']
+  name varchar [not null]
+  is_active boolean [not null, default: true]
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (brand_id, dms_code) [unique]
+  }
+
+  Note: 'Colombia solo tiene 1 familia en los datos legacy; Perú tiene ~139.'
+}
+
+Table models {
+  id uuid [pk]
+  family_id uuid [ref: > families.id, note: 'Nulo si el DMS no informa familia (caso Colombia)']
+  brand_id uuid [not null, ref: > brands.id]
+  dms_code varchar [not null, note: 'Legacy: codigoModelo']
+  name varchar [not null, note: 'Legacy: modelo. Ojo: 53 códigos (Perú) y 77 (Colombia) tienen más de un texto']
+  is_active boolean [not null, default: true]
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (brand_id, dms_code) [unique]
+  }
+}
+
+Table colors {
+  id uuid [pk]
+  dms_code varchar [unique, not null, note: 'Legacy: codigoColor']
+  name varchar [not null]
+  is_active boolean [not null, default: true]
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'POR CONFIRMAR: en legacy el código no identifica un color estable (Perú: 50 códigos / 149 nombres; Colombia: 474 / 247). Hay que decidir si se identifica por código, por nombre normalizado o a mano.'
+}
+
+// dms_vehicle_arrivals: ya NO está aquí. Su versión vigente está en database.dbml.
+// En vehicles, vehicle_intakes, etc. las referencias a dms_vehicle_arrivals son de la propuesta original.
+
+Table vehicles {
+  id uuid [pk, note: 'Clave propia de Gestyx']
+  vin varchar [unique, not null, note: 'Solo se crea al registrar el ingreso, con el VIN ya validado']
+  engine_number varchar
+  manufacture_year smallint
+  model_year smallint
+  model_id uuid [not null, ref: > models.id]
+  color_id uuid [ref: > colors.id]
+  status varchar [not null, note: 'Legacy estadovin: in_stock, sold, delivered, reserved, returned_to_supplier, on_display']
+  warehouse_id uuid [ref: > warehouses.id]
+  location_id uuid [ref: > locations.id, note: 'Ubicación actual: proyección del último vehicle_events']
+  box_id uuid [ref: > boxes.id, note: 'Se asigna en Gestyx; debe ser de la misma ubicación']
+  legacy_id int [unique, note: 'Legacy: vin.idvin. Solo para migrar datos y cruzar con las tablas viejas']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Ficha limpia del vehículo (raíz del agregado). Reemplaza las más de 150 columnas de la tabla legacy vin. Marca/modelo/color son FK, ya no texto.'
+}
+
+Table vehicle_intakes {
+  id uuid [pk]
+  vehicle_id uuid [not null, ref: > vehicles.id]
+  arrival_id uuid [unique, ref: - dms_vehicle_arrivals.id, note: 'Llegada del DMS que originó el ingreso']
+  delivery_note_number varchar [note: 'Legacy: nroGuiaRemision']
+  mileage int
+  notes text
+  location_id uuid [ref: > locations.id]
+  box_id uuid [ref: > boxes.id]
+  received_by uuid [not null, note: 'Usuario. Sin FK hasta que exista el módulo de usuarios']
+  received_at timestamptz [not null, note: 'Legacy: fechaIngreso/fechaRegistro/horaRegistro']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Confirmación física de la llegada. Equivale a legacy ingresovin (8.743 filas en Perú).'
+}
+
+Table vehicle_intake_images {
+  id uuid [pk]
+  intake_id uuid [not null, ref: > vehicle_intakes.id]
+  kind varchar [not null, note: 'delivery_note, vehicle, observation']
+  storage_key varchar [not null, note: 'Ruta en almacenamiento externo, no el archivo en la base']
+  created_at timestamptz [not null]
+
+  Note: 'En Colombia legacy las imágenes son longblob dentro de la base; en Perú ya son una ruta. Se unifica en ruta.'
+}
+
+Table vehicle_events {
+  id uuid [pk]
+  vehicle_id uuid [not null, ref: > vehicles.id]
+  type varchar [not null, note: 'INTAKE_REGISTERED, TRANSFERRED, ...']
+  occurred_at timestamptz [not null]
+  user_id uuid [note: 'Sin FK hasta que exista el módulo de usuarios']
+  from_location_id uuid [ref: > locations.id]
+  to_location_id uuid [ref: > locations.id]
+  from_box_id uuid [ref: > boxes.id]
+  to_box_id uuid [ref: > boxes.id]
+  metadata jsonb
+  created_at timestamptz [not null]
+
+  indexes {
+    (vehicle_id, occurred_at)
+  }
+
+  Note: 'Trazabilidad. Solo se agregan filas, nunca se editan. Reemplaza timelineevento (470 mil filas en Perú) y los pares anterior/actual/origen/destino de vin.'
+}
+
+Table customers {
+  id uuid [pk]
+  document varchar [unique, not null]
+  name varchar [not null]
+  address text
+  phone varchar
+  email varchar
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Datos del cliente que hoy se repiten dentro de cada fila de vin. Vienen del DMS.'
+}
+
+Table vehicle_sales {
+  id uuid [pk]
+  vehicle_id uuid [unique, not null, ref: - vehicles.id]
+  customer_id uuid [ref: > customers.id]
+  invoice_number varchar
+  sold_at date
+  price numeric(15,4)
+  pending_balance numeric(15,4)
+  seller_document varchar
+  seller_name varchar
+  synced_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  Note: 'Datos comerciales que llegan del DMS. La sincronización puede actualizar esta tabla, pero nunca toca ubicación, box ni eventos.'
+}
+
+Table vehicle_registrations {
+  id uuid [pk]
+  vehicle_id uuid [not null, ref: > vehicles.id]
+  plate varchar
+  plate_type_id int [note: 'Legacy: idtipoPlaca. Catálogo pendiente']
+  city varchar
+  title_number varchar
+  is_current boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    plate
+    (vehicle_id) [unique, note: 'solo donde is_current = true (índice parcial)']
+  }
+
+  Note: 'POR CONFIRMAR: en Perú hay 22 placas repetidas entre vehículos (¿placas rotativas?), por eso plate no es unique.'
+}
+
+// ---- Definición ACTUAL e implementada de vehicles (vigente hasta la migración) ----
+// Table vehicles {
+//   id uuid [pk]
+//   vin varchar [unique, not null, note: 'Columna VIN de la vista v_an_pdiinventarios']
+//   engine_number varchar
+//   plate varchar
+//   brand_code varchar [not null]
+//   brand varchar
+//   model_code varchar
+//   model varchar
+//   model_year smallint
+//   mileage integer
+//   color_code varchar
+//   color varchar
+//   warehouse_id uuid [ref: > warehouses.id]
+//   location_id uuid [ref: > locations.id]
+//   box_id uuid [ref: > boxes.id]
+//   synced_at timestamptz
+//   created_at timestamptz [not null]
+//   updated_at timestamptz [not null]
+// }
+
+Table sync_runs {
+  id uuid [pk]
+  resource varchar [not null, note: 'Qué se sincronizó: warehouses, ...']
+  triggered_by varchar [not null, note: 'manual (botón) o scheduled (cron)']
+  status varchar [not null, note: 'running, success o failed']
+  started_at timestamptz [not null]
+  finished_at timestamptz [note: 'Nulo si sigue en curso']
+  total int [note: 'Filas leídas del DMS']
+  created int [note: 'Filas creadas en Gestyx']
+  updated int [note: 'Filas actualizadas en Gestyx']
+  error_kind varchar [note: 'connection, login, timeout o unknown']
+  error_message text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (resource, started_at)
+  }
+
+  Note: 'Una fila por ejecución de sincronización con el DMS. Sin relación con otras tablas.'
+}
+
+// locations (ubicaciones): pendiente de diseñar, falta encontrar su tabla en el DMS.
+
+// ---- Decisiones abiertas de la propuesta ----
+// 1. ¿Cómo se identifica un color? (código, nombre normalizado o a mano). Ver colors.
+// 2. ¿Placas repetidas en Perú son rotativas? Ver vehicle_registrations.
+// 3. Box legacy huérfano (1.173 en Perú, 2.303 en Colombia): probable 0 en vez de NULL, sin confirmar.
+// 4. VIN con longitud distinta de 17 (5 en Perú, 51 en Colombia): revisar a mano antes de migrar.
+// 5. Vehículo creado sin ERP (legacy creavinsinerp): se deja para la fase de escritura al DMS.

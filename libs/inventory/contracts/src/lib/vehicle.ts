@@ -19,9 +19,3 @@ export interface Vehicle {
     boxId: string | null;
     syncedAt: string | null;
 }
-
-export interface VehicleSyncResult {
-    total: number;
-    created: number;
-    updated: number;
-}
