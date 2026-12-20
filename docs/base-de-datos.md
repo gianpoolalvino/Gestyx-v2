@@ -596,7 +596,7 @@ tabla:** qué usuario puede pedir cada tipo (`tiposolicitudusuario`, 294 permiso
 
 ### vehicle_requests, vehicle_request_items, vehicle_request_events (solicitud de vehículos)
 Alguien pide uno o varios vehículos para una ubicación, con un motivo (el tipo de `request_types`). **Estado: implementada (2026-12-18),
-migración `AddVehicleRequests`; solo API, todavía sin pantalla.** En Colombia el traslado nace de una solicitud; el enlace entre ambos
+migración `AddVehicleRequests`; pantalla de crear lista (2026-12-20), faltan la lista y la gestión de estados.** En Colombia el traslado nace de una solicitud; el enlace entre ambos
 (un traslado que dice a qué vehículo de qué solicitud responde) es el paso siguiente y **todavía no existe**.
 
 - **`vehicle_requests` (cabecera):** `number` (correlativo que ve la persona), `request_type_id`, `destination_location_id` (una ubicación
@@ -620,7 +620,11 @@ Endpoints: `GET /api/vehicle-requests` (`status`: `open` por defecto, `all` o un
 fecha anterior a hoy, tipo o ubicación inactivos) y `POST /api/vehicle-requests/:id/status` (`to`, `itemIds` opcional = todos los que
 puedan, `notes`, obligatorias al rechazar).
 
-**Por decidir / pendiente:** pantallas (crear, lista, gestión); enlazar el traslado con la solicitud; si los días del plazo son hábiles;
+**Pantalla `/solicitudes/nueva` (menú Solicitudes → Nueva):** 1) elegir el tipo (con su plazo), 2) la ubicación de destino (agrupadas por
+bodega) y la fecha en que se necesita, 3) agregar vehículos buscando o escaneando el VIN (hasta 50; avisa si ya está en la lista o ya está en
+el destino) y un comentario opcional. Al enviar muestra el número y la fecha límite.
+
+**Por decidir / pendiente:** pantallas de lista y de gestión (pasar de estado / rechazar); enlazar el traslado con la solicitud; si los días del plazo son hábiles;
 quién puede pedir cada tipo (cuando haya permisos); los datos de quien recibe y quien custodia que tenía la solicitud anterior
 (`nombreRecepciona`, `nombreCustodia`...); no se migran las ~16 mil solicitudes anteriores (9.485 son borradores sin número).
 

@@ -53,7 +53,7 @@ const MAX_RESULTS = 8;
         <ul class="flex flex-col gap-2">
           @for (item of results(); track item.id) {
             <li>
-              <button type="button" class="flex min-h-14 w-full cursor-pointer flex-col items-start rounded-lg border border-surface px-3 py-2 text-left hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="'Elegir ' + item.vin" (click)="picked.emit(item)">
+              <button type="button" class="flex min-h-14 w-full cursor-pointer flex-col items-start rounded-lg border border-surface px-3 py-2 text-left hover:bg-surface-100 dark:hover:bg-surface-800" [attr.aria-label]="'Elegir ' + item.vin" (click)="pick(item)">
                 <span class="font-mono text-sm">
                   <span class="text-muted-color">{{ splitVin(item.vin).head }}</span><span class="font-bold">{{ splitVin(item.vin).tail }}</span>
                 </span>
@@ -89,6 +89,14 @@ export class VehicleFinder {
     void this.search();
   }
 
+  /** Elige un vehículo y deja la búsqueda limpia, lista para buscar el siguiente. */
+  pick(vehicle: Vehicle): void {
+    this.picked.emit(vehicle);
+    this.query.set('');
+    this.results.set([]);
+    this.notice.set(null);
+  }
+
   async search(): Promise<void> {
     const text = cleanVinText(this.query());
     this.notice.set(null);
@@ -107,7 +115,7 @@ export class VehicleFinder {
       if (found.length === 0) {
         this.notice.set(this.copy.notFound);
       } else if (found.length === 1) {
-        this.picked.emit(found[0]);
+        this.pick(found[0]);
       } else {
         this.results.set(found);
         this.notice.set(this.copy.pickOne(found.length));

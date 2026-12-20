@@ -30,6 +30,15 @@ export const APP_MENU: NavGroup[] = [
           ],
         },
         {
+          label: 'Solicitudes',
+          icon: 'pi pi-send',
+          open: true,
+          children: [
+            { label: 'Nueva', route: '/solicitudes/nueva' },
+            { label: 'Lista' },
+          ],
+        },
+        {
           label: 'Traslados',
           icon: 'pi pi-arrow-right-arrow-left',
           open: true,

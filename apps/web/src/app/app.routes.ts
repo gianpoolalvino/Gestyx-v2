@@ -4,6 +4,10 @@ import { Home } from './home';
 export const appRoutes: Route[] = [
   { path: '', pathMatch: 'full', component: Home },
   {
+    path: 'solicitudes/nueva',
+    loadComponent: () => import('@gestyx/web-inventory').then((m) => m.NewRequestPage),
+  },
+  {
     path: 'traslados/ubicacion',
     loadComponent: () => import('@gestyx/web-inventory').then((m) => m.LocationTransferPage),
   },

@@ -8,8 +8,10 @@ import type {
   ReceptionDetail,
   ReceptionListItem,
   ReceptionSummary,
+  RequestType,
   TransferStatus,
   VehicleReception,
+  VehicleRequestDetail,
   VehicleTransfer,
   Location,
   SyncRunSummary,
@@ -46,6 +48,16 @@ export class InventoryApi {
 
   vehicle(id: string) {
     return this.http.get<Vehicle>(`/api/vehicles/${id}`);
+  }
+
+  /** Tipos de solicitud con sus plazos; `onlyActive` deja solo los que se pueden usar en solicitudes nuevas. */
+  requestTypes(onlyActive = false) {
+    return this.http.get<RequestType[]>('/api/request-types', { params: onlyActive ? { onlyActive: 'true' } : {} });
+  }
+
+  /** Crea una solicitud de vehículos para una ubicación. */
+  createVehicleRequest(body: { requestTypeId: string; destinationLocationId: string; requiredDate: string; vehicleIds: string[]; comment?: string | null; requestedByEmail?: string | null }) {
+    return this.http.post<VehicleRequestDetail>('/api/vehicle-requests', body);
   }
 
   /** Cambia el box de un vehículo (`null` lo deja sin box). El box debe ser de la ubicación donde está el vehículo. */

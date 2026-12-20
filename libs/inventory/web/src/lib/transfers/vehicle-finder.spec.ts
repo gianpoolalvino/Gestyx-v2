@@ -41,6 +41,27 @@ describe('VehicleFinder', () => {
     expect(picked.map((v) => v.id)).toEqual(['v1']);
   });
 
+  it('tras elegir, la búsqueda queda limpia para buscar el siguiente', async () => {
+    finder.query.set('000004');
+    const searching = finder.search();
+    http.expectOne((r) => r.url === '/api/vehicles').flush([vehicle('v1', 'SEEDKIA0000000004')]);
+    await searching;
+    expect(finder.query()).toBe('');
+    expect(finder.results()).toEqual([]);
+    expect(finder.notice()).toBeNull();
+  });
+
+  it('elegir de la lista también limpia la búsqueda', async () => {
+    finder.query.set('000000');
+    const searching = finder.search();
+    http.expectOne((r) => r.url === '/api/vehicles').flush([vehicle('v1', 'SEEDKIA0000000004'), vehicle('v2', 'SEEDKIA0000000005')]);
+    await searching;
+    finder.pick(finder.results()[1]);
+    expect(picked.map((v) => v.id)).toEqual(['v2']);
+    expect(finder.results()).toEqual([]);
+    expect(finder.query()).toBe('');
+  });
+
   it('varios resultados: muestra la lista y no elige', async () => {
     finder.query.set('000004');
     const searching = finder.search();
