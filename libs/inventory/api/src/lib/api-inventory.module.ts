@@ -2,6 +2,12 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApiDmsModule, SyncRunEntity } from '@gestyx/api-dms';
+import { FilesModule } from '@gestyx/api-files';
+import { DeliveryNoteFilesController } from './delivery-notes/delivery-note-files.controller';
+import { DeliveryNoteFilesService } from './delivery-notes/delivery-note-files.service';
+import { ReceptionPhotoEntity } from './reception-photos/reception-photo.entity';
+import { ReceptionPhotosController } from './reception-photos/reception-photos.controller';
+import { ReceptionPhotosService } from './reception-photos/reception-photos.service';
 
 // Negocio: lo que Gestyx sabe de bodegas, ubicaciones y vehículos.
 import { WarehouseEntity } from './warehouses/warehouse.entity';
@@ -73,8 +79,9 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 
 @Module({
 	imports: [
-		TypeOrmModule.forFeature([WarehouseEntity, LocationEntity, BoxEntity, VehicleEntity, VehicleEventEntity, DeliveryNoteEntity, DmsVehicleArrivalEntity, VehicleReceptionEntity, VehicleTransferEntity, RequestTypeEntity, VehicleRequestEntity, VehicleRequestItemEntity, VehicleRequestEventEntity, SyncRunEntity]),
+		TypeOrmModule.forFeature([WarehouseEntity, LocationEntity, BoxEntity, VehicleEntity, VehicleEventEntity, DeliveryNoteEntity, DmsVehicleArrivalEntity, VehicleReceptionEntity, VehicleTransferEntity, RequestTypeEntity, VehicleRequestEntity, VehicleRequestItemEntity, VehicleRequestEventEntity, SyncRunEntity, ReceptionPhotoEntity]),
 		ApiDmsModule,
+		FilesModule,
 	],
 	controllers: [
 		WarehousesController,
@@ -86,6 +93,8 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 		ArrivalsController,
 		ArrivalReceptionController,
 		ReceptionsController,
+		ReceptionPhotosController,
+		DeliveryNoteFilesController,
 		TransfersController,
 		RequestTypesController,
 		VehicleRequestsController,
@@ -94,6 +103,8 @@ const useRealDms = (config: ConfigService) => config.get('DMS_PROVIDER') === 'sq
 	],
 	providers: [
 		WarehousesService,
+		ReceptionPhotosService,
+		DeliveryNoteFilesService,
 		LocationsService,
 		BoxesService,
 		VehiclesService,

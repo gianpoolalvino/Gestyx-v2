@@ -31,8 +31,10 @@ export default [
                         { sourceTag: "platform:web",    onlyDependOnLibsWithTags: ["platform:web", "platform:shared"] },
                         { sourceTag: "platform:api",    onlyDependOnLibsWithTags: ["platform:api", "platform:shared"] },
                         { sourceTag: "platform:shared", onlyDependOnLibsWithTags: ["platform:shared"] },
-                        { sourceTag: "scope:employees", onlyDependOnLibsWithTags: ["scope:employees", "scope:shared"] },
-                        { sourceTag: "scope:inventory", onlyDependOnLibsWithTags: ["scope:inventory", "scope:shared"] },
+                        { sourceTag: "scope:employees", onlyDependOnLibsWithTags: ["scope:employees", "scope:files", "scope:shared"] },
+                        { sourceTag: "scope:inventory", onlyDependOnLibsWithTags: ["scope:inventory", "scope:files", "scope:shared"] },
+                        // Archivos es un dominio de apoyo: no conoce a los de negocio.
+                        { sourceTag: "scope:files",     onlyDependOnLibsWithTags: ["scope:files", "scope:shared"] },
                         { sourceTag: "scope:shared",    onlyDependOnLibsWithTags: ["scope:shared"] },
                         // Reglas por tipo (rol de la librería)
                         { sourceTag: "type:app",       onlyDependOnLibsWithTags: ["type:feature", "type:ui", "type:util", "type:contracts"] },

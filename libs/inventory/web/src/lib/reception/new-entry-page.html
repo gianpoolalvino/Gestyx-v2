@@ -18,6 +18,18 @@
   }
 
   <!-- ===== Paso 1: armar la tanda ===== -->
+  @if (fileAlert(); as message) {
+    <div class="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-start gap-3 rounded-xl border border-brand-red bg-surface-0 p-4 shadow-lg dark:bg-surface-900" role="alert">
+      <i class="pi pi-exclamation-triangle text-brand-red" aria-hidden="true"></i>
+      <p class="flex-1 text-sm">{{ message }}</p>
+      <button type="button" class="cursor-pointer text-sm font-semibold text-brand-blue" (click)="fileAlert.set(null)">Entendido</button>
+    </div>
+  }
+
+  @if (photoWarning(); as message) {
+    <p-message severity="warn">{{ message }}</p-message>
+  }
+
   @if (step() === 'vehicles') {
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-5">
       <section class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 lg:col-span-3">

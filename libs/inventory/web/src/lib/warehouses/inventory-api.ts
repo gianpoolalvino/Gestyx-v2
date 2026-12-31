@@ -7,6 +7,8 @@ import type {
   ReceptionChecklist,
   ReceptionDetail,
   ReceptionListItem,
+  ReceptionPhoto,
+  VehiclePhotoKey,
   ReceptionSummary,
   RequestType,
   TransferStatus,
@@ -165,6 +167,21 @@ export class InventoryApi {
   /** Una recepción con su vehículo, dónde quedó, checklist, guía (y los vehículos que vinieron con ella) y diario. */
   receptionDetail(id: string) {
     return this.http.get<ReceptionDetail>(`/api/receptions/${id}`);
+  }
+
+  /** Sube una foto del ingreso; sin `slot` es una foto de detalle. */
+  uploadReceptionPhoto(receptionId: string, photo: Blob, slot?: VehiclePhotoKey) {
+    const body = new FormData();
+    if (slot) body.append('slot', slot);
+    body.append('file', photo, photo.type === 'image/webp' ? 'foto.webp' : 'foto.jpg');
+    return this.http.post<ReceptionPhoto>(`/api/receptions/${receptionId}/photos`, body);
+  }
+
+  /** Sube la foto o el PDF de una guía que aún no tiene archivo. */
+  uploadGuideFile(deliveryNoteId: string, file: Blob, name: string) {
+    const body = new FormData();
+    body.append('file', file, name);
+    return this.http.post<void>(`/api/delivery-notes/${deliveryNoteId}/file`, body);
   }
 
   /** Corrige una recepción (kilometraje, observaciones, checklist). Lo que no se manda no se toca; `null` lo borra. Devuelve el ingreso al día. */

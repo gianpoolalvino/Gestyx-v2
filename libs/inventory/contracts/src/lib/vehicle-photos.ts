@@ -8,3 +8,15 @@ export const VEHICLE_PHOTO_SLOTS = [
 ] as const;
 
 export type VehiclePhotoKey = (typeof VEHICLE_PHOTO_SLOTS)[number]['key'];
+
+/** Cuántas fotos admite un ingreso; lo usan la web y la API. */
+export const MAX_RECEPTION_PHOTOS = 20;
+
+/** Una foto guardada. El archivo se pide a `/receptions/:id/photos/:photoId`. */
+export interface ReceptionPhoto {
+    id: string;
+    /** null = foto de detalle. */
+    slot: VehiclePhotoKey | null;
+    position: number;
+    createdAt: string;
+}

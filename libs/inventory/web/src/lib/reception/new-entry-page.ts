@@ -28,6 +28,7 @@ import {
   toChecklistPayload,
 } from './entry-flow';
 import { GuideReadError, GuideReader } from './guide-reader';
+import { PhotoPreparer, fileSizeAlert } from '@gestyx/web-files';
 import { VinSuggestion, suggestFixes } from './guide-check';
 import { COPY, ENTRY_COPY, receptionErrorMessage } from './reception-copy';
 import { canSearchVin, cleanCode, cleanVinText, splitVin } from './vin-input';
@@ -56,6 +57,7 @@ export class NewEntryPage implements OnInit, OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
   private readonly guideReader = inject(GuideReader);
+  private readonly photoPreparer = inject(PhotoPreparer);
   protected readonly copy = COPY;
   protected readonly entry = ENTRY_COPY;
   protected readonly splitVin = splitVin;
@@ -89,6 +91,10 @@ export class NewEntryPage implements OnInit, OnDestroy {
   private readonly boxesByLocation = signal<Record<string, Box[]>>({});
   readonly saving = signal(false);
   readonly detailsError = signal<string | null>(null);
+  /** El vehículo quedó guardado, pero alguna foto no se pudo subir. */
+  readonly photoWarning = signal<string | null>(null);
+  /** Alerta de un archivo que pasa el peso máximo. */
+  readonly fileAlert = signal<string | null>(null);
 
   // --- 3) Cierre ---
   readonly closing = signal(false);
@@ -395,10 +401,10 @@ export class NewEntryPage implements OnInit, OnDestroy {
   /** Cuántas fotos se eligieron del vehículo en curso. */
   readonly photoCount = computed(() => Object.keys(this.draft()?.photos ?? {}).length);
 
-  /** Muestra la foto elegida en esa posición. Aún no se sube a ningún sitio. */
+  /** Muestra la foto elegida en esa posición; se sube al guardar el vehículo. */
   setPhoto(key: VehiclePhotoKey, file: File | null | undefined): void {
     const draft = this.draft();
-    if (!file || !draft) {
+    if (!file || !draft || !this.fits(file)) {
       return;
     }
     this.patchDraft({ photos: { ...draft.photos, [key]: this.toPhoto(file) } });
@@ -416,7 +422,7 @@ export class NewEntryPage implements OnInit, OnDestroy {
   /** «Subir varias a la vez»: reparte las fotos en las vistas que están vacías, en orden; las que sobran son de detalle. */
   addPhotos(files: FileList | File[] | null | undefined): void {
     const draft = this.draft();
-    const list = Array.from(files ?? []).filter((file) => file.type === '' || file.type.startsWith('image/'));
+    const list = Array.from(files ?? []).filter((file) => file.type === '' || file.type.startsWith('image/')).filter((file) => this.fits(file));
     if (!draft || list.length === 0) {
       return;
     }
@@ -435,7 +441,7 @@ export class NewEntryPage implements OnInit, OnDestroy {
 
   addDetailPhoto(file: File | null | undefined): void {
     const draft = this.draft();
-    if (file && draft) {
+    if (file && draft && this.fits(file)) {
       this.patchDraft({ detailPhotos: [...draft.detailPhotos, this.toPhoto(file)] });
     }
   }
@@ -451,10 +457,17 @@ export class NewEntryPage implements OnInit, OnDestroy {
     this.patchDraft({ photos: {}, detailPhotos: [] });
   }
 
+  /** Si el archivo pasa el tope, avisa y no se toma. */
+  private fits(file: File): boolean {
+    const alert = fileSizeAlert(file);
+    this.fileAlert.set(alert);
+    return alert === null;
+  }
+
   private toPhoto(file: File): GuideFile {
     const url = URL.createObjectURL(file);
     this.createdUrls.push(url);
-    return { name: file.name, url, isPdf: false };
+    return { name: file.name, url, isPdf: false, file };
   }
 
   /** Marca o desmarca que un ítem del checklist llegó. */
@@ -498,12 +511,12 @@ export class NewEntryPage implements OnInit, OnDestroy {
 
   /** Muestra el archivo elegido y, si es una foto, lee sus VIN con OCR para compararlos con la tanda. */
   async onGuideFile(file: File | null | undefined): Promise<void> {
-    if (!file) {
+    if (!file || !this.fits(file)) {
       return;
     }
     const url = URL.createObjectURL(file);
     this.createdUrls.push(url);
-    this.guideFile.set({ name: file.name, url, isPdf: file.type === 'application/pdf' });
+    this.guideFile.set({ name: file.name, url, isPdf: file.type === 'application/pdf', file });
     this.guideVins.set([]);
     this.guideReadNote.set(null);
     this.closeError.set(null);
@@ -584,6 +597,7 @@ export class NewEntryPage implements OnInit, OnDestroy {
           checklist: toChecklistPayload(draft.checklist),
         }),
       );
+      await this.uploadPhotos(reception.id, item.vin, draft);
       const location = this.locations().find((l) => l.id === reception.locationId);
       const box = this.boxes().find((b) => b.id === reception.boxId);
       const saved: EntryItem = {
@@ -599,6 +613,27 @@ export class NewEntryPage implements OnInit, OnDestroy {
       this.detailsError.set(error instanceof HttpErrorResponse && error.status === 409 ? COPY.errors.taken : receptionErrorMessage(error));
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** Sube las fotos de una en una. Un fallo no deshace el ingreso: se avisa y se pueden agregar desde su ficha. */
+  private async uploadPhotos(receptionId: string, vin: string, draft: Draft): Promise<void> {
+    const photos = [
+      ...this.photoSlots.map((slot) => ({ slot: slot.key as VehiclePhotoKey | undefined, file: draft.photos[slot.key]?.file })),
+      ...draft.detailPhotos.map((photo) => ({ slot: undefined, file: photo.file })),
+    ];
+    let failed = 0;
+    for (const { slot, file } of photos) {
+      if (!file) continue;
+      try {
+        const prepared = await this.photoPreparer.prepare(file);
+        await firstValueFrom(this.api.uploadReceptionPhoto(receptionId, prepared, slot));
+      } catch {
+        failed++;
+      }
+    }
+    if (failed > 0) {
+      this.photoWarning.set(ENTRY_COPY.photosFailed(splitVin(vin).tail, failed));
     }
   }
 
@@ -682,19 +717,37 @@ export class NewEntryPage implements OnInit, OnDestroy {
       // Con número, la guía se vincula a todas las recepciones de la tanda; sin número se cierran tal cual.
       const deliveryNoteNumber = cleanCode(this.guideNumber());
       // Con el archivo de la guía, el servidor vuelve a comprobar que sus VIN son exactamente los de la tanda.
-      await firstValueFrom(
+      const guide = this.guideFile();
+      if (guide && !deliveryNoteNumber) {
+        this.closeError.set(ENTRY_COPY.guideNeedsNumber);
+        return;
+      }
+      const result = await firstValueFrom(
         this.api.completeReceptions({
           receptionIds: ids,
           ...(deliveryNoteNumber ? { deliveryNoteNumber } : {}),
           ...(this.guideFile() ? { guideVins: this.guideVins() } : {}),
         }),
       );
+      if (guide?.file && result.deliveryNoteId) {
+        await this.uploadGuide(result.deliveryNoteId, guide.file, guide.isPdf);
+      }
       this.closedCount.set(ids.length);
       this.step.set('done');
     } catch (error) {
       this.closeError.set(receptionErrorMessage(error));
     } finally {
       this.closing.set(false);
+    }
+  }
+
+  /** El registro ya está cerrado: un fallo aquí solo avisa. */
+  private async uploadGuide(deliveryNoteId: string, file: File, isPdf: boolean): Promise<void> {
+    try {
+      const body = isPdf ? file : await this.photoPreparer.prepare(file, 2400);
+      await firstValueFrom(this.api.uploadGuideFile(deliveryNoteId, body, file.name));
+    } catch {
+      this.photoWarning.set(ENTRY_COPY.guideNotSaved);
     }
   }
 
@@ -706,6 +759,7 @@ export class NewEntryPage implements OnInit, OnDestroy {
     this.searched.set(false);
     this.toast.set(null);
     this.closeError.set(null);
+    this.photoWarning.set(null);
     this.guideNumber.set('');
     this.removeGuideFile();
     this.step.set('vehicles');

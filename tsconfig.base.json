@@ -42,6 +42,15 @@
       "@gestyx/api-shared": [
         "./libs/shared/api/src/index.ts"
       ],
+      "@gestyx/api-files": [
+        "./libs/files/api/src/index.ts"
+      ],
+      "@gestyx/web-files": [
+        "./libs/files/web/src/index.ts"
+      ],
+      "@gestyx/contracts-files": [
+        "./libs/files/contracts/src/index.ts"
+      ],
       "@gestyx/api-dms": [
         "./libs/shared/dms/src/index.ts"
       ]

@@ -5,6 +5,7 @@ export * from './lib/locations/location.entity';
 export * from './lib/boxes/box.entity';
 export * from './lib/delivery-notes/delivery-note.entity';
 export * from './lib/vehicles/vehicle.entity';
+export * from './lib/reception-photos/reception-photo.entity';
 export * from './lib/vehicles/vehicle-event.entity';
 export * from './lib/arrivals/infrastructure/dms-vehicle-arrival.entity';
 export * from './lib/arrivals/infrastructure/vehicle-reception.entity';

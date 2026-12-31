@@ -1,12 +1,14 @@
 import { CHECKLIST_ITEM_KEYS, CHECKLIST_TOTAL, CHECKLIST_VERSION, MAX_KEY_COPIES } from '@gestyx/contracts-inventory';
 import type { Arrival, ChecklistItemKey, ReceptionChecklist, VehiclePhotoKey } from '@gestyx/contracts-inventory';
 
-/** El archivo de la guía que se eligió (foto o PDF). Solo se muestra en pantalla: aún no se sube a ningún sitio. */
+/** Un archivo elegido (foto o PDF). El de la guía aún no se sube a ningún sitio. */
 export interface GuideFile {
   name: string;
   /** Dirección temporal que crea el navegador para mostrar el archivo. */
   url: string;
   isPdf: boolean;
+  /** El archivo elegido; las fotos del vehículo se suben al guardarlo. */
+  file?: File;
 }
 
 /** El checklist mientras se llena: sí/no por ítem (falta la clave si no se contestó) y texto tal como se escribe. */
@@ -23,9 +25,9 @@ export interface Draft {
   mileage: string;
   notes: string;
   checklist: ChecklistDraft;
-  /** Fotos elegidas por posición. Solo se ven en pantalla: aún no hay dónde guardarlas. */
+  /** Fotos elegidas por posición. */
   photos: Partial<Record<VehiclePhotoKey, GuideFile>>;
-  /** Fotos extra (daños, accesorios faltantes, tablero): también solo en pantalla por ahora. */
+  /** Fotos extra (daños, accesorios faltantes, tablero). */
   detailPhotos: GuideFile[];
 }
 

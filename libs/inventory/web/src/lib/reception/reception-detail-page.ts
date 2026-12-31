@@ -6,12 +6,13 @@ import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { firstValueFrom } from 'rxjs';
-import { CHECKLIST_GROUPS, CHECKLIST_TOTAL } from '@gestyx/contracts-inventory';
-import type { ReceptionDetail, ReceptionEventItem } from '@gestyx/contracts-inventory';
+import { CHECKLIST_GROUPS, CHECKLIST_TOTAL, VEHICLE_PHOTO_SLOTS } from '@gestyx/contracts-inventory';
+import type { ReceptionDetail, ReceptionEventItem, ReceptionPhoto } from '@gestyx/contracts-inventory';
 import { InventoryApi } from '../warehouses/inventory-api';
 import { ChecklistEditor } from './checklist-editor';
 import { ChecklistDraft, emptyChecklist, isKeyCopiesInvalid, isMileageInvalid, toChecklistPayload } from './entry-flow';
 import { DETAIL_COPY, receptionErrorMessage } from './reception-copy';
+import { PhotoPreparer, fileSizeAlert } from '@gestyx/web-files';
 import { colorDot, formatWhen, timeAgo } from './reception-view';
 import { splitVin } from './vin-input';
 
@@ -138,6 +139,69 @@ export class ReceptionDetailPage {
         void this.load(id);
       }
     });
+  }
+
+  private readonly photoPreparer = inject(PhotoPreparer);
+  readonly uploading = signal(false);
+  readonly uploadError = signal<string | null>(null);
+  readonly fileAlert = signal<string | null>(null);
+  readonly guideError = signal<string | null>(null);
+
+  /** Sube el archivo que le falta a la guía de este ingreso. */
+  async addGuideFile(file: File | null | undefined): Promise<void> {
+    const noteId = this.detail()?.deliveryNote?.id;
+    if (!noteId || !file || this.uploading()) {
+      return;
+    }
+    this.fileAlert.set(fileSizeAlert(file));
+    if (this.fileAlert()) {
+      return;
+    }
+    this.uploading.set(true);
+    this.guideError.set(null);
+    try {
+      const body = file.type === 'application/pdf' ? file : await this.photoPreparer.prepare(file, 2400);
+      await firstValueFrom(this.api.uploadGuideFile(noteId, body, file.name));
+      await this.load();
+    } catch {
+      this.guideError.set(this.copy.guideUploadError);
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  protected photoUrl(receptionId: string, photo: ReceptionPhoto): string {
+    return `/api/receptions/${receptionId}/photos/${photo.id}`;
+  }
+
+  protected photoLabel(photo: ReceptionPhoto): string {
+    return VEHICLE_PHOTO_SLOTS.find((slot) => slot.key === photo.slot)?.label ?? this.copy.photoDetail;
+  }
+
+  /** Agrega fotos de detalle a un ingreso ya guardado. */
+  async addPhotos(files: FileList | null): Promise<void> {
+    const id = this.detail()?.id;
+    const list = Array.from(files ?? []);
+    if (!id || list.length === 0 || this.uploading()) {
+      return;
+    }
+    this.uploading.set(true);
+    this.uploadError.set(null);
+    this.fileAlert.set(null);
+    for (const file of list) {
+      const alert = fileSizeAlert(file);
+      if (alert) {
+        this.fileAlert.set(alert);
+        continue;
+      }
+      try {
+        await firstValueFrom(this.api.uploadReceptionPhoto(id, await this.photoPreparer.prepare(file)));
+      } catch {
+        this.uploadError.set(this.copy.photosError);
+      }
+    }
+    this.uploading.set(false);
+    await this.load();
   }
 
   async load(id: string | null = this.currentId): Promise<void> {

@@ -1,5 +1,6 @@
 import type { ReceptionChecklist } from './reception-checklist';
 import type { VehicleEventType } from './vehicle-event';
+import type { ReceptionPhoto } from './vehicle-photos';
 
 // Resultado de copiar los vehículos del DMS al buzón de entrada.
 export interface ArrivalSyncResult {
@@ -144,6 +145,8 @@ export interface ReceptionDetail extends ReceptionListItem {
     engineNumber: string | null;
     modelYear: number | null;
     deliveryNote: ReceptionDeliveryNote | null;
+    /** Fotos guardadas, en el orden en que se subieron. */
+    photos: ReceptionPhoto[];
     /** Del más antiguo al más reciente. */
     events: ReceptionEventItem[];
 }

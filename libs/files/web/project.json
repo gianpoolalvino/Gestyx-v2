@@ -1,0 +1,14 @@
+{
+  "name": "web-files",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/files/web/src",
+  "prefix": "gx",
+  "projectType": "library",
+  "tags": [
+    "scope:files",
+    "platform:web",
+    "type:util"
+  ],
+  "// targets": "to see all targets run: nx show project web-files --web",
+  "targets": {}
+}

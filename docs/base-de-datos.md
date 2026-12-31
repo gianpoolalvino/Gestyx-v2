@@ -386,8 +386,8 @@ abajo, con el botón principal arriba y a todo el ancho, en celular y tableta), 
 - **Reiniciar los datos de prueba:** `seeds/arrivals-reset.sql` borra todo lo de los VIN `SEED*` (arrivals, recepciones,
   vehículos, eventos y guías huérfanas) y `seeds/arrivals.sql` los vuelve a cargar.
 - **Fotos del vehículo:** la pestaña ya existe con 4 posiciones (delantera, posterior, lateral izquierdo y derecho; la lista
-  está en `contracts/src/lib/vehicle-photos.ts` y puede variar por país). **Todavía no se guardan**: la foto solo se ve en
-  pantalla (en el celular abre la cámara) hasta que exista el servicio de archivos; la pantalla lo avisa. Las 4 fotos caben en una fila (PC) o
+  está en `contracts/src/lib/vehicle-photos.ts` y puede variar por país). Se guardan en S3 (SeaweedFS) al guardar el vehículo, en `{S3_PREFIX}/ingresosvin/{VIN}/` (tabla `reception_photos`). Antes de eso la foto se ve en
+  pantalla (en el celular abre la cámara) la pantalla. Las 4 fotos caben en una fila (PC) o
   en 2×2 (celular), sin recuadros con scroll propio: la pantalla tiene un solo scroll.
 - **Ver un ingreso (`/inventario/ingreso/:id`):** la lista tiene la columna «Acciones» con un ojito por fila. Abre una
   pantalla de solo lectura (estructura del mockup `detallevin.pdf`): arriba el VIN, el estado y quién/cuándo lo ingresó;

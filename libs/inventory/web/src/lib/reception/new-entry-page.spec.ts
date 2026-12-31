@@ -671,9 +671,10 @@ describe('NewEntryPage', () => {
       await page.onGuideFile(photo());
       page.removeGuideVin('LZWADAGA9VB053215');
       expect(page.canClose()).toBe(true);
+      page.guideNumber.set('T001-1');
       const closing = page.closeRegistration();
       const complete = http.expectOne('/api/receptions/complete');
-      expect(complete.request.body).toEqual({ receptionIds: ['1', '2'], guideVins: [a, b] });
+      expect(complete.request.body).toEqual({ receptionIds: ['1', '2'], deliveryNoteNumber: 'T001-1', guideVins: [a, b] });
       complete.flush({ deliveryNoteId: null, receptionIds: ['1', '2'] });
       await closing;
       expect(page.step()).toBe('done');
@@ -756,6 +757,7 @@ describe('NewEntryPage', () => {
       const [a, b] = await twoSaved();
       readVins.mockResolvedValue([a, b]);
       await page.onGuideFile(photo());
+      page.guideNumber.set('T001-1');
       const closing = page.closeRegistration();
       http.expectOne('/api/receptions/complete').flush({ message: 'Los VIN de la guía no coinciden con los de la tanda' }, { status: 422, statusText: 'Unprocessable' });
       await closing;

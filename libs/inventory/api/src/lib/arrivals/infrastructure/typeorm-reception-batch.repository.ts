@@ -1,3 +1,5 @@
+import { ReceptionPhotoEntity } from '../../reception-photos/reception-photo.entity';
+import { toReceptionPhoto } from '../../reception-photos/reception-photos.service';
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
 import type { ReceptionDetail, ReceptionListItem, ReceptionStatus, ReceptionSummary } from '@gestyx/contracts-inventory';
@@ -140,6 +142,7 @@ export class TypeOrmReceptionBatchRepository implements ReceptionBatchRepository
             relations: { fromLocation: true, toLocation: true, toBox: true, fromBox: true },
             order: { occurredAt: 'ASC', createdAt: 'ASC' },
         });
+        const photos = await this.dataSource.getRepository(ReceptionPhotoEntity).find({ where: { receptionId: id }, order: { position: 'ASC' } });
         const note = reception.deliveryNote;
         const siblings = note
             ? await this.dataSource.getRepository(VehicleReceptionEntity).find({ where: { deliveryNoteId: note.id }, relations: { vehicle: true }, order: { receivedAt: 'ASC' } })
@@ -157,6 +160,7 @@ export class TypeOrmReceptionBatchRepository implements ReceptionBatchRepository
             warehouseName: reception.location?.warehouse?.name ?? null,
             locationName: reception.location?.name ?? null,
             boxName: reception.box?.name ?? null,
+            photos: photos.map(toReceptionPhoto),
             deliveryNote: note
                 ? {
                       id: note.id,
