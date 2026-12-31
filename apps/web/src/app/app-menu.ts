@@ -26,6 +26,7 @@ export const APP_MENU: NavGroup[] = [
           open: true,
           children: [
             { label: 'Ingreso de vehículos', route: '/inventario/ingreso' },
+            { label: 'Vehículos', route: '/inventario/vehiculos' },
             { label: 'Bodegas y ubicaciones', route: '/inventario/bodegas' },
           ],
         },
@@ -35,7 +36,7 @@ export const APP_MENU: NavGroup[] = [
           open: true,
           children: [
             { label: 'Nueva', route: '/solicitudes/nueva' },
-            { label: 'Lista' },
+            { label: 'Lista', route: '/solicitudes' },
           ],
         },
         {

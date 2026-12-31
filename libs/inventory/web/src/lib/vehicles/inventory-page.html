@@ -1,0 +1,39 @@
+<div class="flex flex-col gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold sm:text-2xl">Inventario de vehículos</h1>
+    <p-button icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="loading()" ariaLabel="Actualizar" (onClick)="reload()" />
+  </header>
+
+  @if (failed()) {
+    <p-message severity="error">No se pudo cargar el inventario. Inténtalo de nuevo.</p-message>
+  }
+
+  <form class="flex flex-wrap gap-3" (ngSubmit)="reload()">
+    <input pInputText name="search" class="min-w-0 flex-1 basis-48" placeholder="VIN, placa o motor (Enter para buscar)" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    <p-select name="warehouse" [options]="warehouses()" optionLabel="name" optionValue="id" placeholder="Todas las bodegas" [showClear]="true" [ngModel]="warehouseId()" (ngModelChange)="onWarehouse($event)" class="w-56" />
+    <p-button type="submit" label="Buscar" icon="pi pi-search" severity="secondary" />
+  </form>
+
+  @if (rows().length >= limit) {
+    <p-message severity="warn">Se muestran los primeros {{ limit }}. Filtra por bodega o busca para ver el resto.</p-message>
+  }
+
+  <p-table [value]="rows()" [loading]="loading()" [paginator]="rows().length > 20" [rows]="20">
+    <ng-template #header>
+      <tr><th>VIN</th><th>Vehículo</th><th>Color</th><th>Placa</th><th>Bodega</th><th>Ubicación</th></tr>
+    </ng-template>
+    <ng-template #body let-row>
+      <tr>
+        <td><a class="font-mono font-semibold text-brand-blue hover:underline" [routerLink]="['/inventario/vehiculos', row.id]">{{ row.vin }}</a></td>
+        <td>{{ row.brand }} {{ row.model }} {{ row.modelYear }}</td>
+        <td>{{ row.color }}</td>
+        <td>{{ row.plate }}</td>
+        <td>{{ warehouseName(row) }}</td>
+        <td>{{ locationName(row) }}</td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr><td colspan="6" class="text-center text-muted-color">No hay vehículos con ese filtro.</td></tr>
+    </ng-template>
+  </p-table>
+</div>

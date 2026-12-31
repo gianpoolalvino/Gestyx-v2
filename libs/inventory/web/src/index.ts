@@ -5,3 +5,7 @@ export * from './lib/reception/reception-detail-page';
 export * from './lib/box-move/box-move-page';
 export * from './lib/transfers/location-transfer-page';
 export * from './lib/requests/new-request-page';
+export * from './lib/requests/requests-list-page';
+export * from './lib/requests/request-detail-page';
+export * from './lib/vehicles/inventory-page';
+export * from './lib/vehicles/vehicle-detail-page';

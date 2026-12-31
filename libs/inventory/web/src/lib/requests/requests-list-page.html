@@ -1,0 +1,52 @@
+<div class="flex flex-col gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold sm:text-2xl">Solicitudes de vehículos</h1>
+    <div class="flex gap-2">
+      <p-button icon="pi pi-refresh" severity="secondary" [outlined]="true" [loading]="loading()" ariaLabel="Actualizar" (onClick)="reload()" />
+      <a routerLink="/solicitudes/nueva"><p-button label="Nueva solicitud" icon="pi pi-plus" /></a>
+    </div>
+  </header>
+
+  @if (failed()) {
+    <p-message severity="error">No se pudieron cargar las solicitudes. Inténtalo de nuevo.</p-message>
+  }
+
+  <form class="flex flex-wrap gap-3" (ngSubmit)="reload()">
+    <input pInputText name="search" class="min-w-0 flex-1 basis-48" placeholder="N° de solicitud o VIN (Enter para buscar)" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    <p-select name="status" [options]="statusOptions" optionLabel="label" optionValue="value" [ngModel]="status()" (ngModelChange)="onStatus($event)" class="w-48" />
+    <p-button type="submit" label="Buscar" icon="pi pi-search" severity="secondary" />
+  </form>
+
+  <p-table [value]="rows()" [loading]="loading()" [paginator]="rows().length > 20" [rows]="20">
+    <ng-template #header>
+      <tr>
+        <th>N°</th>
+        <th>Tipo</th>
+        <th>Destino</th>
+        <th>Vehículos</th>
+        <th>Se necesita</th>
+        <th>Creada</th>
+        <th>Estado</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-row>
+      <tr>
+        <td><a class="font-semibold text-brand-blue hover:underline" [routerLink]="['/solicitudes', row.id]">{{ row.number }}</a></td>
+        <td>{{ row.typeName }}</td>
+        <td>{{ row.destinationLocationName }}<div class="text-xs text-muted-color">{{ row.destinationWarehouseName }}</div></td>
+        <td>{{ row.items.length }}</td>
+        <td>{{ formatDay(row.requiredDate) }}</td>
+        <td>{{ formatDate(row.createdAt) }}</td>
+        <td>
+          {{ statusLabel(row) }}
+          @if (row.alert !== 'none') {
+            <div class="text-xs font-medium text-brand-red">{{ alertLabel(row) }}</div>
+          }
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr><td colspan="7" class="text-center text-muted-color">No hay solicitudes con ese filtro.</td></tr>
+    </ng-template>
+  </p-table>
+</div>

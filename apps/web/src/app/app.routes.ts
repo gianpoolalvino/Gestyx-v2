@@ -8,12 +8,28 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('@gestyx/web-inventory').then((m) => m.NewRequestPage),
   },
   {
+    path: 'solicitudes',
+    loadComponent: () => import('@gestyx/web-inventory').then((m) => m.RequestsListPage),
+  },
+  {
+    path: 'solicitudes/:id',
+    loadComponent: () => import('@gestyx/web-inventory').then((m) => m.RequestDetailPage),
+  },
+  {
     path: 'traslados/ubicacion',
     loadComponent: () => import('@gestyx/web-inventory').then((m) => m.LocationTransferPage),
   },
   {
     path: 'traslados/box',
     loadComponent: () => import('@gestyx/web-inventory').then((m) => m.BoxMovePage),
+  },
+  {
+    path: 'inventario/vehiculos',
+    loadComponent: () => import('@gestyx/web-inventory').then((m) => m.InventoryPage),
+  },
+  {
+    path: 'inventario/vehiculos/:id',
+    loadComponent: () => import('@gestyx/web-inventory').then((m) => m.VehicleDetailPage),
   },
   {
     path: 'inventario/bodegas',

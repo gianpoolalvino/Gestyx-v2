@@ -1,0 +1,74 @@
+<div class="flex flex-col gap-4">
+  <a routerLink="/solicitudes" class="text-sm text-brand-blue hover:underline">← Volver a solicitudes</a>
+
+  @if (loadFailed()) {
+    <p-message severity="error">No se pudo cargar la solicitud.</p-message>
+    <p-button label="Reintentar" severity="secondary" (onClick)="load()" />
+  }
+  @if (error(); as message) {
+    <p-message severity="error">{{ message }}</p-message>
+  }
+
+  @if (request(); as r) {
+    <header class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <h1 class="text-xl font-semibold">Solicitud N° {{ r.number }} · {{ r.typeName }}</h1>
+      <p class="text-sm">{{ statusLabels[r.status] }}
+        @if (r.alert !== 'none') { <span class="font-medium text-brand-red">· {{ alertLabels[r.alert] }}</span> }
+      </p>
+      <p class="text-sm text-muted-color">
+        Destino: {{ r.destinationLocationName }} ({{ r.destinationWarehouseName }}) · Se necesita: {{ formatDay(r.requiredDate) }} · Atender antes del {{ formatDate(r.dueAt) }}
+      </p>
+      @if (r.comment) { <p class="mt-2 text-sm">{{ r.comment }}</p> }
+    </header>
+
+    <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">Vehículos</h2>
+        @if (r.items.length > 1) {
+          <div class="flex flex-wrap gap-2">
+            @for (step of steps(); track step.to) {
+              <p-button size="small" [label]="step.label + ' todos (' + step.count + ')'" [disabled]="saving()" (onClick)="move(step.to)" />
+            }
+          </div>
+        }
+      </div>
+      @for (item of r.items; track item.id) {
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-surface py-3">
+          <div>
+            <p class="font-mono font-semibold">{{ item.vin }}</p>
+            <p class="text-xs text-muted-color">{{ item.brand }} {{ item.model }} {{ item.color }}</p>
+            <p class="text-sm">{{ statusLabels[item.status] }}@if (item.rejectReason) { : {{ item.rejectReason }} }</p>
+          </div>
+          <div class="flex gap-2">
+            @if (nextStep(item.status); as next) {
+              <p-button size="small" [label]="next.label" [disabled]="saving()" (onClick)="move(next.to, [item.id])" />
+            }
+            @if (canReject(item.status)) {
+              <p-button size="small" label="Rechazar" severity="danger" [outlined]="true" [disabled]="saving()" (onClick)="startReject(item.id)" />
+            }
+          </div>
+          @if (rejecting() === item.id) {
+            <div class="flex w-full flex-col gap-2">
+              <textarea pTextarea rows="2" maxlength="1000" placeholder="Motivo del rechazo (obligatorio)" [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+              <div class="flex gap-2">
+                <p-button size="small" label="Confirmar rechazo" severity="danger" [disabled]="!reason().trim() || saving()" (onClick)="confirmReject()" />
+                <p-button size="small" label="Cancelar" severity="secondary" [outlined]="true" (onClick)="rejecting.set(null)" />
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <h2 class="mb-2 font-semibold">Historial</h2>
+      @for (event of r.events; track event.id) {
+        <p class="border-t border-surface py-2 text-sm">
+          {{ formatDateTime(event.occurredAt) }} · {{ event.type === 'created' ? 'Solicitud creada' : statusLabels[event.toStatus] }}
+          @if (event.vin) { · <span class="font-mono">{{ event.vin }}</span> }
+          @if (event.notes) { · {{ event.notes }} }
+        </p>
+      }
+    </section>
+  }
+</div>

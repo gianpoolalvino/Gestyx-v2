@@ -11,6 +11,9 @@ import type {
   RequestType,
   TransferStatus,
   VehicleReception,
+  RequestStatus,
+  VehicleRequest,
+  VehicleEvent,
   VehicleRequestDetail,
   VehicleTransfer,
   Location,
@@ -50,9 +53,31 @@ export class InventoryApi {
     return this.http.get<Vehicle>(`/api/vehicles/${id}`);
   }
 
+  /** Diario del vehículo, del más reciente al más antiguo. */
+  vehicleEvents(id: string) {
+    return this.http.get<VehicleEvent[]>(`/api/vehicles/${id}/events`);
+  }
+
   /** Tipos de solicitud con sus plazos; `onlyActive` deja solo los que se pueden usar en solicitudes nuevas. */
   requestTypes(onlyActive = false) {
     return this.http.get<RequestType[]>('/api/request-types', { params: onlyActive ? { onlyActive: 'true' } : {} });
+  }
+
+  /** Solicitudes de vehículos; `open` = las que siguen en curso. */
+  vehicleRequests(options: { status?: RequestStatus | 'open' | 'all'; search?: string } = {}) {
+    const params: Record<string, string> = {};
+    if (options.status) params['status'] = options.status;
+    if (options.search) params['search'] = options.search;
+    return this.http.get<VehicleRequest[]>('/api/vehicle-requests', { params });
+  }
+
+  vehicleRequest(id: string) {
+    return this.http.get<VehicleRequestDetail>(`/api/vehicle-requests/${id}`);
+  }
+
+  /** Sin `itemIds` avanzan todos los vehículos que puedan pasar a ese estado. */
+  changeRequestStatus(id: string, body: { to: RequestStatus; itemIds?: string[]; notes?: string | null; actorEmail?: string | null }) {
+    return this.http.post<VehicleRequestDetail>(`/api/vehicle-requests/${id}/status`, body);
   }
 
   /** Crea una solicitud de vehículos para una ubicación. */

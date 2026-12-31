@@ -1,0 +1,29 @@
+<div class="flex flex-col gap-4">
+  <a routerLink="/inventario/vehiculos" class="text-sm text-brand-blue hover:underline">← Volver al inventario</a>
+
+  @if (failed()) {
+    <p-message severity="error">No se pudo cargar el vehículo.</p-message>
+    <p-button label="Reintentar" severity="secondary" (onClick)="load()" />
+  }
+
+  @if (vehicle(); as v) {
+    <header class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <h1 class="font-mono text-xl font-semibold">{{ v.vin }}</h1>
+      <p class="text-sm">{{ v.brand }} {{ v.model }} {{ v.modelYear }} · {{ v.color }}</p>
+      <p class="text-sm text-muted-color">Placa: {{ v.plate || '—' }} · Motor: {{ v.engineNumber || '—' }} · Kilometraje: {{ v.mileage ?? '—' }}</p>
+      <p class="text-sm text-muted-color">Ubicación actual: {{ place() }}</p>
+    </header>
+
+    <section class="rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+      <h2 class="mb-2 font-semibold">Historial</h2>
+      @for (event of events(); track event.id) {
+        <div class="border-t border-surface py-2 text-sm">
+          <p><span class="font-medium">{{ labels[event.type] }}</span> · {{ when(event.occurredAt) }}@if (event.actorEmail) { · {{ event.actorEmail }} }</p>
+          <p class="text-muted-color">{{ movement(event) }}@if (event.notes) { · {{ event.notes }} }</p>
+        </div>
+      } @empty {
+        <p class="text-sm text-muted-color">Todavía no tiene movimientos.</p>
+      }
+    </section>
+  }
+</div>
